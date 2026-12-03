@@ -102,7 +102,7 @@ flowchart LR
 | `read_note` | Read a note by path | 1 |
 | `search_notes` | Search notes (keyword in Phase 1, hybrid from Phase 3) | 1 |
 | `list_notes` | List notes, filtered by folder, type or tag | 1 |
-| `update_note` | Edit an existing note (committed as a new revision) | 2 |
+| `update_note` | Edit an existing note (committed as a new revision) | 1 |
 | `move_note` / `delete_note` | Reorganize the knowledge base | 2 |
 | `find_related` | Return notes semantically similar to a given note | 4 |
 | `ingest_document` | Import PDFs, web pages and other sources | 6 |
@@ -114,7 +114,7 @@ Every note is a Markdown file with front matter that drives filtering and rankin
 ```markdown
 ---
 title: Rotating mTLS certificates without downtime
-type: runbook        # adr | runbook | incident | snippet | meeting | study | note
+type: runbook        # adr | runbook | incident | snippet | meeting | study | note | project
 tags: [kubernetes, security, certificates]
 project: payments-gateway
 created: 2026-12-02
@@ -124,11 +124,13 @@ created: 2026-12-02
 ...
 ```
 
-Built-in templates cover **ADRs**, **runbooks**, **incident post-mortems**, **snippets**, **meeting notes** and **study notes**.
+Notes about a project live in `projects/<project>/`, and general knowledge lives in one folder per type ([ADR-005](docs/adr/005-note-storage-with-the-git-command-line.md)).
+
+Built-in templates cover **project overviews**, **ADRs**, **runbooks**, **incident post-mortems**, **snippets**, **meeting notes** and **study notes**.
 
 ## Roadmap
 
-Each phase ships something usable *and* teaches one RAG or architecture concept. Phases are tracked as GitHub milestones.
+Each phase ships something usable *and* teaches one RAG or architecture concept. Tasks are tracked in Ocara, with one epic per phase.
 
 ### Phase 0 — Foundations
 *Goal: a clean, documented starting point.*
@@ -142,8 +144,10 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 
 ### Phase 1 — MVP: notes over MCP
 *Learn: the MCP protocol, tool design for LLMs.*
+- [x] ADR-005: Note storage with the Git command line
+- [x] ADR-006: Expected failures as results
 - [ ] MCP server over Streamable HTTP
-- [ ] `save_note`, `read_note`, `list_notes`, `search_notes` (keyword only)
+- [ ] `save_note`, `read_note`, `update_note`, `list_notes`, `search_notes` (keyword only)
 - [ ] Notes stored and committed to a local Git repository
 - [ ] Note templates and front matter validation
 - [ ] Connected and used daily from Claude Code
@@ -156,7 +160,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - [ ] Embedding generation through Ollama
 - [ ] pgvector storage with an HNSW index
 - [ ] Asynchronous indexing pipeline triggered on every write
-- [ ] `update_note`, `move_note`, `delete_note` with index reconciliation
+- [ ] `move_note`, `delete_note`, and index reconciliation for every change
 - [ ] Full reindex command (the index is disposable)
 
 **Exit criteria:** searching by meaning finds notes that share no keywords with the query.
@@ -244,6 +248,7 @@ docker compose up -d
 Engrama is designed to hold sensitive professional knowledge, so:
 
 - Embeddings and indexing run locally; nothing leaves your infrastructure by default.
+- Notes that the assistant reads are sent to the LLM provider of the MCP client. Only store work content that you are authorized to share with it.
 - Separate knowledge bases keep personal and work notes isolated.
 - Never store credentials, secrets or regulated customer data in notes.
 - Content retrieved from notes is treated as data, never as instructions to the assistant.
