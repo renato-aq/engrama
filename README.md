@@ -10,6 +10,7 @@ Your Markdown notes, searchable by keyword and by meaning, available in every MC
 ![MCP](https://img.shields.io/badge/protocol-MCP-black)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-336791)
 ![Ollama](https://img.shields.io/badge/embeddings-Ollama-white)
+![License](https://img.shields.io/badge/license-MIT-green)
 
 </div>
 
@@ -238,4 +239,4 @@ Inspired by [second-brain-mcp](https://github.com/YudiG12/second-brain-mcp) by Y
 
 ## License
 
-To be defined.
+Released under the [MIT License](LICENSE).
