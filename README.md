@@ -146,7 +146,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 *Learn: the MCP protocol, tool design for LLMs.*
 - [x] ADR-005: Note storage with the Git command line
 - [x] ADR-006: Expected failures as results
-- [ ] MCP server over Streamable HTTP
+- [x] MCP server over Streamable HTTP
 - [ ] `save_note`, `read_note`, `update_note`, `list_notes`, `search_notes` (keyword only)
 - [ ] Notes stored and committed to a local Git repository
 - [ ] Note templates and front matter validation
