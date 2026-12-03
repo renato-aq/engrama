@@ -14,5 +14,5 @@ Each ADR is a short Markdown file named `NNN-short-title.md`, with these section
 
 | ADR | Title | Status |
 |---|---|---|
-| 001 | Markdown in Git as the source of truth | Planned |
-| 002 | .NET + PostgreSQL/pgvector + local embeddings | Planned |
+| [001](001-markdown-in-git-as-source-of-truth.md) | Markdown in Git as the source of truth | Accepted |
+| [002](002-dotnet-postgresql-pgvector-local-embeddings.md) | .NET + PostgreSQL/pgvector + local embeddings | Accepted |

@@ -132,8 +132,8 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 ### Phase 0 — Foundations
 *Goal: a clean, documented starting point.*
 - [x] Project name, vision and README
-- [ ] ADR-001: Markdown in Git as the source of truth
-- [ ] ADR-002: .NET + PostgreSQL/pgvector + local embeddings
+- [x] ADR-001: Markdown in Git as the source of truth
+- [x] ADR-002: .NET + PostgreSQL/pgvector + local embeddings
 - [ ] Solution structure, coding conventions and CI pipeline (build, test, lint)
 - [ ] `docker-compose.yml` with PostgreSQL, pgvector and Ollama
 
