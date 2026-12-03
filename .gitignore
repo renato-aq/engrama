@@ -1,0 +1,21 @@
+# Build output
+bin/
+obj/
+artifacts/
+TestResults/
+
+# IDEs and OS
+.vs/
+.idea/
+.vscode/
+*.user
+.DS_Store
+
+# Local settings and secrets
+.env
+.env.*
+!.env.example
+appsettings.*.local.json
+
+# Aspire CLI state
+.aspire/

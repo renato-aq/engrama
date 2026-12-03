@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../../src/Engrama.Core/Engrama.Core.csproj" />
+    <ProjectReference Include="../../src/Engrama.Infrastructure/Engrama.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>
