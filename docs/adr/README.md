@@ -16,3 +16,5 @@ Each ADR is a short Markdown file named `NNN-short-title.md`, with these section
 |---|---|---|
 | [001](001-markdown-in-git-as-source-of-truth.md) | Markdown in Git as the source of truth | Accepted |
 | [002](002-dotnet-postgresql-pgvector-local-embeddings.md) | .NET + PostgreSQL/pgvector + local embeddings | Accepted |
+| [003](003-aspire-for-local-orchestration.md) | Aspire for local orchestration | Accepted |
+| [004](004-hexagonal-architecture-with-lightweight-cqrs.md) | Hexagonal architecture with lightweight CQRS | Accepted |
