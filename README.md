@@ -137,7 +137,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - [x] ADR-002: .NET + PostgreSQL/pgvector + local embeddings
 - [x] ADR-003: Aspire for local orchestration
 - [x] ADR-004: Hexagonal architecture with lightweight CQRS
-- [ ] Solution structure, coding conventions and CI pipeline (build, test, lint)
+- [x] Solution structure, coding conventions and CI pipeline (build, test, lint)
 - [ ] `docker-compose.yml` with PostgreSQL, pgvector and Ollama
 
 ### Phase 1 — MVP: notes over MCP
@@ -220,7 +220,17 @@ Significant decisions are recorded in [`docs/adr`](docs/adr) using a lightweight
 
 ## Getting started
 
-> 🚧 Engrama is in the planning phase. Setup instructions will be added with Phase 1.
+> 🚧 Engrama has no features yet. The steps below start the development environment; usage instructions will be added with Phase 1.
+
+Prerequisites: the .NET 10 SDK, the [Aspire CLI](https://aspire.dev) and a running container runtime such as Docker or OrbStack.
+
+```bash
+aspire run      # starts PostgreSQL, Ollama, the MCP server and the worker, with a dashboard
+dotnet test     # runs the tests
+dotnet format   # applies the coding conventions from .editorconfig
+```
+
+The first run downloads the container images and the embedding model.
 
 ## Security and privacy
 
