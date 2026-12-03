@@ -1,0 +1,241 @@
+<div align="center">
+
+# 🧠 Engrama
+
+**A self-hosted second brain for AI assistants.**
+Your Markdown notes, searchable by keyword and by meaning, available in every MCP client.
+
+![Status](https://img.shields.io/badge/status-planning-lightgrey)
+![.NET](https://img.shields.io/badge/.NET-10-512BD4)
+![MCP](https://img.shields.io/badge/protocol-MCP-black)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-336791)
+![Ollama](https://img.shields.io/badge/embeddings-Ollama-white)
+
+</div>
+
+---
+
+## What is Engrama?
+
+An *engram* is the physical trace a memory leaves in the brain. **Engrama** (the Portuguese spelling) is that trace for your professional knowledge: architecture decisions, incident runbooks, code snippets, meeting outcomes and study notes, stored as plain Markdown and exposed to AI assistants through the [Model Context Protocol (MCP)](https://modelcontextprotocol.io).
+
+Instead of pasting context into every chat, you ask Claude Code, Claude Desktop or any other MCP client things like:
+
+> *"How did we fix the certificate rotation issue last time?"*
+> *"Save this as an ADR for the payments service."*
+> *"What did I learn about chunking strategies?"*
+
+…and the assistant searches, reads and writes your notes for you, citing the source note every time.
+
+## Why build it?
+
+Engrama is both a tool I use every day and a hands-on study project. It is a deliberate exercise in:
+
+- **Retrieval-Augmented Generation (RAG)**, built from first principles: chunking, embeddings, hybrid search, reranking and, above all, *measuring* retrieval quality.
+- **Software architecture**, with every significant decision recorded as an Architecture Decision Record (ADR).
+- **Production engineering**: containers, Kubernetes, observability and security for an AI-facing service.
+
+## Design principles
+
+| Principle | What it means in practice |
+|---|---|
+| **Markdown is the source of truth** | Notes live in a Git repository as plain `.md` files with YAML front matter. The database only holds a derived index and can be rebuilt at any time. |
+| **Private by default** | Embeddings run locally with Ollama. No note content is sent to third-party APIs unless explicitly configured. |
+| **Client-agnostic** | Any MCP client works. The LLM comes from the client; Engrama only retrieves and stores. |
+| **Measured, not guessed** | Every retrieval change is validated against an evaluation set before it is merged. |
+| **Decisions are documented** | Architecture choices live in [`docs/adr`](docs/adr) so the reasoning is never lost. |
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Clients
+        CC[Claude Code]
+        CD[Claude Desktop]
+        OT[Other MCP clients]
+    end
+
+    subgraph Engrama
+        MCP[MCP Server<br/>ASP.NET Core]
+        CORE[Core<br/>notes, chunking, search]
+        IDX[Indexing Worker]
+    end
+
+    GIT[(Git repository<br/>Markdown notes)]
+    PG[(PostgreSQL<br/>+ pgvector)]
+    OL[Ollama<br/>embedding model]
+
+    CC & CD & OT -- MCP / HTTP --> MCP
+    MCP --> CORE
+    CORE -- read / commit --> GIT
+    CORE -- query --> PG
+    CORE -- enqueue --> IDX
+    IDX -- embed --> OL
+    IDX -- upsert chunks --> PG
+```
+
+**Write path:** a client calls `save_note` → the note is committed to Git → an indexing job chunks and embeds it → chunks are upserted into pgvector.
+
+**Read path:** a client calls `search_notes` → keyword and vector searches run in parallel → results are fused, reranked and returned with note paths and snippets.
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Runtime | .NET 10, ASP.NET Core |
+| Protocol | MCP over Streamable HTTP ([official C# SDK](https://github.com/modelcontextprotocol/csharp-sdk)) |
+| Storage | Git (notes), PostgreSQL + pgvector (index) |
+| Embeddings | Ollama, local models (e.g. `nomic-embed-text`) |
+| Keyword search | PostgreSQL full-text search |
+| Background jobs | Hosted worker with a durable queue |
+| Deployment | Docker Compose → Kubernetes (Helm) |
+| Observability | OpenTelemetry, Prometheus, Grafana |
+| CI | GitHub Actions |
+
+## MCP tools
+
+| Tool | Description | Phase |
+|---|---|---|
+| `save_note` | Create a note with title, body, type and tags | 1 |
+| `read_note` | Read a note by path | 1 |
+| `search_notes` | Search notes (keyword in Phase 1, hybrid from Phase 3) | 1 |
+| `list_notes` | List notes, filtered by folder, type or tag | 1 |
+| `update_note` | Edit an existing note (committed as a new revision) | 2 |
+| `move_note` / `delete_note` | Reorganize the knowledge base | 2 |
+| `find_related` | Return notes semantically similar to a given note | 4 |
+| `ingest_document` | Import PDFs, web pages and other sources | 6 |
+
+## Note format
+
+Every note is a Markdown file with front matter that drives filtering and ranking:
+
+```markdown
+---
+title: Rotating mTLS certificates without downtime
+type: runbook        # adr | runbook | incident | snippet | meeting | study | note
+tags: [kubernetes, security, certificates]
+project: payments-gateway
+created: 2026-12-02
+---
+
+## Context
+...
+```
+
+Built-in templates cover **ADRs**, **runbooks**, **incident post-mortems**, **snippets**, **meeting notes** and **study notes**.
+
+## Roadmap
+
+Each phase ships something usable *and* teaches one RAG or architecture concept. Phases are tracked as GitHub milestones.
+
+### Phase 0 — Foundations
+*Goal: a clean, documented starting point.*
+- [x] Project name, vision and README
+- [ ] ADR-001: Markdown in Git as the source of truth
+- [ ] ADR-002: .NET + PostgreSQL/pgvector + local embeddings
+- [ ] Solution structure, coding conventions and CI pipeline (build, test, lint)
+- [ ] `docker-compose.yml` with PostgreSQL, pgvector and Ollama
+
+### Phase 1 — MVP: notes over MCP
+*Learn: the MCP protocol, tool design for LLMs.*
+- [ ] MCP server over Streamable HTTP
+- [ ] `save_note`, `read_note`, `list_notes`, `search_notes` (keyword only)
+- [ ] Notes stored and committed to a local Git repository
+- [ ] Note templates and front matter validation
+- [ ] Connected and used daily from Claude Code
+
+**Exit criteria:** I can save and find notes from Claude Code without leaving the terminal.
+
+### Phase 2 — Semantic search (basic RAG)
+*Learn: embeddings, chunking strategies, vector indexes.*
+- [ ] Markdown-aware chunking (split by headings, with size and overlap limits)
+- [ ] Embedding generation through Ollama
+- [ ] pgvector storage with an HNSW index
+- [ ] Asynchronous indexing pipeline triggered on every write
+- [ ] `update_note`, `move_note`, `delete_note` with index reconciliation
+- [ ] Full reindex command (the index is disposable)
+
+**Exit criteria:** searching by meaning finds notes that share no keywords with the query.
+
+### Phase 3 — Hybrid search
+*Learn: lexical vs. semantic retrieval, rank fusion.*
+- [ ] Keyword (full-text) and vector search running in parallel
+- [ ] Reciprocal Rank Fusion (RRF) to merge result lists
+- [ ] Snippet highlighting and source citations in tool responses
+- [ ] Configurable weights per query type
+
+**Exit criteria:** hybrid search beats both keyword-only and vector-only search on the evaluation set (Phase 5 baseline started here).
+
+### Phase 4 — Relevance: metadata and reranking
+*Learn: filtering, reranking, context packing.*
+- [ ] Filters by type, tag, project and date
+- [ ] Cross-encoder reranking of the top-k candidates
+- [ ] `find_related` for discovering connected notes
+- [ ] Token-budget-aware context packing for responses
+
+**Exit criteria:** asking for "runbooks about Kubernetes" returns only runbooks, ranked by relevance.
+
+### Phase 5 — Evaluation
+*Learn: measuring retrieval quality instead of guessing.*
+- [ ] Golden dataset of questions with expected notes
+- [ ] Metrics: Recall@k, MRR and nDCG
+- [ ] Evaluation runner as a CLI and in CI
+- [ ] Benchmark report comparing chunking, embedding models and search strategies
+- [ ] Regression gate: retrieval changes cannot lower the baseline
+
+**Exit criteria:** every retrieval change in the repository comes with numbers.
+
+### Phase 6 — Ingestion
+*Learn: document parsing, deduplication, incremental sync.*
+- [ ] `ingest_document` for PDF, HTML and Markdown sources
+- [ ] Content hashing for deduplication and incremental reindexing
+- [ ] Optional sync of the notes repository with a private remote (GitHub or self-hosted GitLab)
+- [ ] Import from note apps (Notion, Coda) as Markdown
+
+**Exit criteria:** external documentation can be added to the knowledge base in one command.
+
+### Phase 7 — Production readiness
+*Learn: running an AI-facing service safely.*
+- [ ] OAuth 2.1 authentication for remote MCP clients
+- [ ] Multiple isolated knowledge bases (e.g. `personal` and `work`)
+- [ ] OpenTelemetry traces and metrics, Grafana dashboard (latency, recall, index lag)
+- [ ] Helm chart for Kubernetes deployment
+- [ ] Security review: secrets handling, prompt-injection considerations for stored content, rate limiting
+
+**Exit criteria:** Engrama runs on Kubernetes with authentication, dashboards and documented operations.
+
+### Ideas for later
+- Knowledge graph from links between notes (`[[wikilinks]]`)
+- Spaced-repetition review of study notes
+- Optional SQL Server 2025 vector backend
+- Web UI for browsing and editing notes
+
+## Architecture Decision Records
+
+Significant decisions are recorded in [`docs/adr`](docs/adr) using a lightweight ADR format (context, decision, alternatives, consequences). The list grows with the project.
+
+## Getting started
+
+> 🚧 Engrama is in the planning phase. Setup instructions will be added with Phase 1.
+
+## Security and privacy
+
+Engrama is designed to hold sensitive professional knowledge, so:
+
+- Embeddings and indexing run locally; nothing leaves your infrastructure by default.
+- Separate knowledge bases keep personal and work notes isolated.
+- Never store credentials, secrets or regulated customer data in notes.
+- Content retrieved from notes is treated as data, never as instructions to the assistant.
+
+## Acknowledgements
+
+Inspired by [second-brain-mcp](https://github.com/YudiG12/second-brain-mcp) by Yudi Ganeko, and by Tiago Forte's *Building a Second Brain* method.
+
+## Author
+
+**Renato Silva de Aquino** — Tech Lead and Full-Stack Developer
+[GitHub](https://github.com/renato-aq)
+
+## License
+
+To be defined.
