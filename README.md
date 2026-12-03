@@ -138,7 +138,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - [x] ADR-003: Aspire for local orchestration
 - [x] ADR-004: Hexagonal architecture with lightweight CQRS
 - [x] Solution structure, coding conventions and CI pipeline (build, test, lint)
-- [ ] `docker-compose.yml` with PostgreSQL, pgvector and Ollama
+- [x] `docker-compose.yml` with PostgreSQL, pgvector and Ollama
 
 ### Phase 1 — MVP: notes over MCP
 *Learn: the MCP protocol, tool design for LLMs.*
@@ -231,6 +231,13 @@ dotnet format   # applies the coding conventions from .editorconfig
 ```
 
 The first run downloads the container images and the embedding model.
+
+Without the .NET SDK, Docker Compose starts PostgreSQL and Ollama. The Engrama services will be added when they have container images.
+
+```bash
+cp .env.example .env    # then set POSTGRES_PASSWORD
+docker compose up -d
+```
 
 ## Security and privacy
 

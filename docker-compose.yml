@@ -1,0 +1,52 @@
+# Runs Engrama's dependencies without the .NET SDK (ADR-003).
+# Keep the image versions in sync with src/Engrama.AppHost/AppHost.cs.
+name: engrama
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: engrama
+      POSTGRES_USER: engrama
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env and set POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      # Over TCP, because the temporary server used during initialization only listens on a socket.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "engrama", "-d", "engrama"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  ollama:
+    image: ollama/ollama:0.40.19
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  # Downloads the embedding model into the shared volume and exits.
+  ollama-model:
+    image: ollama/ollama:0.40.19
+    restart: "no"
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    command: ["pull", "nomic-embed-text"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+volumes:
+  postgres:
+  ollama:
