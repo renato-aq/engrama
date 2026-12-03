@@ -18,3 +18,5 @@ Each ADR is a short Markdown file named `NNN-short-title.md`, with these section
 | [002](002-dotnet-postgresql-pgvector-local-embeddings.md) | .NET + PostgreSQL/pgvector + local embeddings | Accepted |
 | [003](003-aspire-for-local-orchestration.md) | Aspire for local orchestration | Accepted |
 | [004](004-hexagonal-architecture-with-lightweight-cqrs.md) | Hexagonal architecture with lightweight CQRS | Accepted |
+| [005](005-note-storage-with-the-git-command-line.md) | Note storage with the Git command line | Accepted |
+| [006](006-expected-failures-as-results.md) | Expected failures as results | Accepted |

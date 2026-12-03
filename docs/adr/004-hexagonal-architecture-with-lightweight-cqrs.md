@@ -49,6 +49,8 @@ Everything else is a concrete class or a pure function called directly. Reciproc
 1. **One handler per use case**, such as `SaveNoteHandler` or `SearchNotesHandler`. Each is a plain class, injected directly, with no mediator library.
 2. **Commands write to Git** and enqueue indexing work.
 3. **Queries do not change state.** `search_notes` reads the index. `read_note` reads the Git repository, so a note can be read immediately after it is saved.
+   - **Until the index exists (Phase 1),** `list_notes` and `search_notes` read the Markdown files through the note repository port. With few notes this is fast enough, and the tools can be used before any indexing is built.
+   - **From Phase 2,** `search_notes` reads the index. `list_notes` keeps reading the repository, so a new note is listed immediately, unless measurements show that it is too slow.
 4. **No event sourcing and no second database.** Git already keeps the history, and the index is already the read model.
 
 ## Alternatives considered
@@ -99,6 +101,4 @@ Each feature talks directly to Git, PostgreSQL and Ollama.
 - Create the solution with this structure (Phase 0).
 - Add architecture tests to CI: the core has no infrastructure dependencies, and entities do not depend on handlers.
 - Implement the periodic reconciliation in the worker, with a configurable interval (Phase 2).
-- Decide whether `list_notes` reads the repository or the index.
-- Define how handlers report expected failures, such as a missing note or invalid front matter.
 - Set up integration tests for the adapters.
