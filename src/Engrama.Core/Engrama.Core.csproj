@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- ADR-004: the core references no other project and no infrastructure package. -->
+
+</Project>

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <ItemGroup>
+    <ProjectReference Include="../Engrama.Core/Engrama.Core.csproj" />
+    <ProjectReference Include="../Engrama.Infrastructure/Engrama.Infrastructure.csproj" />
+    <ProjectReference Include="../Engrama.ServiceDefaults/Engrama.ServiceDefaults.csproj" />
+  </ItemGroup>
+
+</Project>

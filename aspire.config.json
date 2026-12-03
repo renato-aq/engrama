@@ -1,0 +1,5 @@
+{
+  "appHost": {
+    "path": "src/Engrama.AppHost/Engrama.AppHost.csproj"
+  }
+}

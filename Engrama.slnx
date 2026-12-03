@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Engrama.AppHost/Engrama.AppHost.csproj" />
+    <Project Path="src/Engrama.Core/Engrama.Core.csproj" />
+    <Project Path="src/Engrama.Infrastructure/Engrama.Infrastructure.csproj" />
+    <Project Path="src/Engrama.Mcp/Engrama.Mcp.csproj" />
+    <Project Path="src/Engrama.ServiceDefaults/Engrama.ServiceDefaults.csproj" />
+    <Project Path="src/Engrama.Worker/Engrama.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Engrama.ArchitectureTests/Engrama.ArchitectureTests.csproj" />
+  </Folder>
+</Solution>
