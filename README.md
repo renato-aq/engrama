@@ -89,6 +89,7 @@ flowchart LR
 | Embeddings | Ollama, local models (e.g. `nomic-embed-text`) |
 | Keyword search | PostgreSQL full-text search |
 | Background jobs | Hosted worker with a durable queue |
+| Local development | Aspire |
 | Deployment | Docker Compose → Kubernetes (Helm) |
 | Observability | OpenTelemetry, Prometheus, Grafana |
 | CI | GitHub Actions |
@@ -134,6 +135,8 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - [x] Project name, vision and README
 - [x] ADR-001: Markdown in Git as the source of truth
 - [x] ADR-002: .NET + PostgreSQL/pgvector + local embeddings
+- [x] ADR-003: Aspire for local orchestration
+- [x] ADR-004: Hexagonal architecture with lightweight CQRS
 - [ ] Solution structure, coding conventions and CI pipeline (build, test, lint)
 - [ ] `docker-compose.yml` with PostgreSQL, pgvector and Ollama
 
