@@ -31,7 +31,7 @@ src/
 tests/
 ```
 
-1. **Dependencies point to the core.** `Engrama.Core` references no other project and no Git, database, Ollama, MCP or ASP.NET Core package.
+1. **Dependencies point to the core.** `Engrama.Core` references no other project and no Git, database, Ollama, MCP or ASP.NET Core package. A library that only computes, in process and without I/O, is allowed when writing the same logic by hand would be worse. The only one so far is YamlDotNet, which reads and writes the front matter. Each one is listed in the architecture test.
 2. **Domain and use cases share one project.** The boundary that matters is between inside and outside. The core is organized by feature (`Notes`, `Indexing`, `Search`), not by technical layer.
 3. **Driving adapters are thin.** MCP tools and worker jobs translate input, call a handler and translate the result. `Engrama.Mcp` and `Engrama.Worker` are also the composition roots, and only their startup code references `Engrama.Infrastructure`.
 
