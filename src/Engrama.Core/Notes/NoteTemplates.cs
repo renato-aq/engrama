@@ -22,4 +22,13 @@ public static class NoteTemplates
 
         return reader.ReadToEnd();
     }
+
+    /// <summary>
+    /// The headings of the template, or none for <see cref="NoteType.Note"/>.
+    /// </summary>
+    public static IReadOnlyList<string> SectionsOf(NoteType type) =>
+        For(type)?.Split('\n')
+            .Where(line => line.StartsWith("## ", StringComparison.Ordinal))
+            .Select(line => line[3..].Trim())
+            .ToList() ?? [];
 }
