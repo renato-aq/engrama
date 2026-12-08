@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Engrama.Core;
 using Engrama.Core.Notes;
 using Engrama.Mcp.Tools;
@@ -50,7 +49,7 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.NotEqual(true, result.IsError);
         Assert.Contains("`runbooks/restoring-a-backup.md`", Text(result), StringComparison.Ordinal);
         Assert.StartsWith("---\ntitle: Restoring a backup\n", File.ReadAllText(Path.Combine(_factory.NotesPath, "runbooks/restoring-a-backup.md")), StringComparison.Ordinal);
-        Assert.Equal("Add runbooks/restoring-a-backup.md\n", Git("log", "--format=%s"));
+        Assert.Equal("Add runbooks/restoring-a-backup.md\n", _factory.Git("log", "--format=%s"));
     }
 
     [Fact]
@@ -90,20 +89,6 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         _client.CallToolAsync("save_note", arguments, cancellationToken: TestContext.Current.CancellationToken).AsTask();
 
     private static string Text(CallToolResult result) => Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
-
-    private string Git(params string[] arguments)
-    {
-        var startInfo = new ProcessStartInfo("git") { WorkingDirectory = _factory.NotesPath, RedirectStandardOutput = true };
-        foreach (var argument in arguments)
-        {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        using var process = Process.Start(startInfo)!;
-        var output = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        return output;
-    }
 
     private sealed class FailingNoteRepository : INoteRepository
     {
