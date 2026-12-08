@@ -5,6 +5,7 @@ using Engrama.Core.Notes;
 using Engrama.Core.Notes.ListNotes;
 using Engrama.Core.Notes.ReadNote;
 using Engrama.Core.Notes.SaveNote;
+using Engrama.Core.Notes.SearchNotes;
 using Engrama.Core.Notes.UpdateNote;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -106,6 +107,57 @@ internal sealed class NoteTools(ToolResults results)
             "list_notes",
             () => handler.HandleAsync(new ListNotesQuery(folder, type, tag, project, limit), cancellationToken),
             Describe);
+    }
+
+    [McpServerTool(Name = "search_notes", Title = "Search notes", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description(
+        """
+        Searches the user's notes by keywords, ignoring case and accents. Notes that contain more of the words
+        come first, and matches in the title and tags weigh more. Returns the path of each note, to cite it and
+        to read it with read_note. Use specific words: names, technologies, error messages.
+        """)]
+    public Task<CallToolResult> SearchNotesAsync(
+        SearchNotesHandler handler,
+        [Description("Words to look for, such as \"certificate rotation kubernetes\".")]
+        string query,
+        [Description("Only notes of this type: adr, runbook, incident, snippet, meeting, study, note or project.")]
+        string? type = null,
+        [Description("Only notes with this tag.")]
+        string? tag = null,
+        [Description("Only notes of this project, by folder name.")]
+        string? project = null,
+        [Description("The maximum number of notes to return, from 1 to 50. The default is 10.")]
+        int? limit = null,
+        CancellationToken cancellationToken = default)
+    {
+        return results.RunAsync(
+            "search_notes",
+            () => handler.HandleAsync(new SearchNotesQuery(query, type, tag, project, limit), cancellationToken),
+            Describe);
+    }
+
+    private static string Describe(SearchResults results)
+    {
+        if (results.Total == 0)
+        {
+            return "No notes match. Try other words, synonyms or fewer filters, or browse with list_notes.";
+        }
+
+        var text = new StringBuilder();
+        text.AppendLine(results.Total == 1 ? "1 note matches." : string.Create(CultureInfo.InvariantCulture, $"{results.Total} notes match."));
+        if (results.Hits.Count < results.Total)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"Showing the best {results.Hits.Count}.");
+        }
+
+        foreach (var (hit, rank) in results.Hits.Select((hit, index) => (hit, index + 1)))
+        {
+            text.AppendLine();
+            text.AppendLine(CultureInfo.InvariantCulture, $"{rank}. {Line(hit.Note)[2..]}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"   Matches {hit.MatchedTerms} of {results.Terms} words: {hit.Snippet}");
+        }
+
+        return text.ToString().TrimEnd();
     }
 
     private static string Describe(NoteList list)
