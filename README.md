@@ -236,6 +236,8 @@ dotnet format   # applies the coding conventions from .editorconfig
 
 The first run downloads the container images and the embedding model.
 
+Notes are stored in a Git repository at `~/engrama-notes`, created on the first run. To use another folder, set the environment variable `Engrama__Notes__Path` before `aspire run`. An existing folder must be empty or the root of a Git repository.
+
 Without the .NET SDK, Docker Compose starts PostgreSQL and Ollama. The Engrama services will be added when they have container images.
 
 ```bash
