@@ -1,31 +1,16 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
-using Microsoft.AspNetCore.Mvc.Testing;
-using ModelContextProtocol.Client;
 using Xunit;
 
 namespace Engrama.Mcp.Tests;
 
-public class McpServerTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+public class McpServerTests(EngramaFactory factory) : IClassFixture<EngramaFactory>
 {
-    private static readonly Uri _endpoint = new("http://localhost/mcp");
-
     [Fact]
     public async Task Client_connects_over_streamable_http()
     {
-        using var httpClient = factory.CreateClient();
-        var transport = new HttpClientTransport(
-            new HttpClientTransportOptions
-            {
-                Endpoint = _endpoint,
-                TransportMode = HttpTransportMode.StreamableHttp,
-            },
-            httpClient);
-
-        await using var client = await McpClient.CreateAsync(
-            transport,
-            cancellationToken: TestContext.Current.CancellationToken);
+        await using var client = await factory.ConnectAsync();
 
         Assert.NotNull(client.ServerInfo);
         Assert.Equal("engrama", client.ServerInfo.Name);
@@ -75,7 +60,7 @@ public class McpServerTests(WebApplicationFactory<Program> factory) : IClassFixt
             }
             """;
 
-        var request = new HttpRequestMessage(HttpMethod.Post, _endpoint)
+        var request = new HttpRequestMessage(HttpMethod.Post, EngramaFactory.Endpoint)
         {
             Content = new StringContent(Body, Encoding.UTF8, "application/json"),
         };
