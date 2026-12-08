@@ -1,0 +1,71 @@
+using Engrama.Core.Notes.ListNotes;
+using Engrama.Core.Tests.Fakes;
+using Xunit;
+
+namespace Engrama.Core.Tests.Notes;
+
+public class ListNotesHandlerTests
+{
+    private readonly InMemoryNoteRepository _notes = new();
+
+    public ListNotesHandlerTests()
+    {
+        _notes.Add("runbooks/backup.md", Note("Backup", "runbook", "[PostgreSQL, ops]", null));
+        _notes.Add("projects/payments/overview.md", Note("Payments", "project", "[]", "payments"));
+        _notes.Add("projects/payments/runbooks/deploy.md", Note("Deploy", "runbook", "[kubernetes]", "payments"));
+        _notes.Add("studies/rag.md", Note("RAG", "study", "[ops]", null));
+        _notes.Add("inbox/idea.md", "Just an idea");
+    }
+
+    [Fact]
+    public async Task Lists_every_note_in_path_order()
+    {
+        var list = ResultAssert.Success(await ListAsync(new(null, null, null, null, null)));
+
+        Assert.Equal(5, list.Total);
+        Assert.Equal(
+            ["inbox/idea.md", "projects/payments/overview.md", "projects/payments/runbooks/deploy.md", "runbooks/backup.md", "studies/rag.md"],
+            list.Notes.Select(note => note.Path.Value));
+        Assert.Null(list.Notes[0].Note);
+        Assert.Equal("idea", list.Notes[0].Title);
+    }
+
+    [Theory]
+    [InlineData("projects/payments", null, null, null, new[] { "projects/payments/overview.md", "projects/payments/runbooks/deploy.md" })]
+    [InlineData("/runbooks/", null, null, null, new[] { "runbooks/backup.md" })]
+    [InlineData(null, "runbook", null, null, new[] { "projects/payments/runbooks/deploy.md", "runbooks/backup.md" })]
+    [InlineData(null, null, "#OPS", null, new[] { "runbooks/backup.md", "studies/rag.md" })]
+    [InlineData(null, null, null, "payments", new[] { "projects/payments/overview.md", "projects/payments/runbooks/deploy.md" })]
+    [InlineData(null, "runbook", null, "payments", new[] { "projects/payments/runbooks/deploy.md" })]
+    [InlineData("run", null, null, null, new string[0])]
+    public async Task Combines_filters(string? folder, string? type, string? tag, string? project, string[] expected)
+    {
+        var list = ResultAssert.Success(await ListAsync(new(folder, type, tag, project, null)));
+
+        Assert.Equal(expected, list.Notes.Select(note => note.Path.Value));
+    }
+
+    [Fact]
+    public async Task Limits_the_notes_returned_but_counts_them_all()
+    {
+        var list = ResultAssert.Success(await ListAsync(new(null, null, null, null, 2)));
+
+        Assert.Equal(2, list.Notes.Count);
+        Assert.Equal(5, list.Total);
+    }
+
+    [Fact]
+    public async Task Reports_invalid_filters_at_once()
+    {
+        var message = ResultAssert.Invalid(await ListAsync(new(null, "recipe", null, null, 0)));
+
+        Assert.Contains("`type`", message, StringComparison.Ordinal);
+        Assert.Contains("`limit`", message, StringComparison.Ordinal);
+    }
+
+    private static string Note(string title, string type, string tags, string? project) =>
+        $"---\ntitle: {title}\ntype: {type}\ntags: {tags}\n{(project is null ? "" : $"project: {project}\n")}created: 2026-12-08\n---\n\nBody\n";
+
+    private Task<Result<NoteList>> ListAsync(ListNotesQuery query) =>
+        new ListNotesHandler(_notes).HandleAsync(query, TestContext.Current.CancellationToken);
+}

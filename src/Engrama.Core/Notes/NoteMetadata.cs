@@ -135,7 +135,10 @@ public sealed class NoteMetadata
         return project;
     }
 
-    private static string NormalizeTag(string tag)
+    /// <summary>
+    /// Lowercase, with words joined by hyphens and without a leading <c>#</c>.
+    /// </summary>
+    public static string NormalizeTag(string tag)
     {
         var words = tag.Trim().TrimStart('#').Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
