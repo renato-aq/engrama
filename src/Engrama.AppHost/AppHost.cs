@@ -12,10 +12,15 @@ var embeddings = builder.AddOllama("ollama")
     .WithDataVolume("engrama-ollama")
     .AddModel("embeddings", "nomic-embed-text");
 
+// The notes are the user's data, so they live outside the source code (ADR-001).
+var notesPath = builder.Configuration["Engrama:Notes:Path"]
+    ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "engrama-notes");
+
 // The MCP server does not wait for Ollama: without it, search degrades to keyword-only (ADR-002).
 builder.AddDotnetProject("mcp", "../Engrama.Mcp/Engrama.Mcp.csproj")
     .WithReference(database)
     .WithReference(embeddings)
+    .WithEnvironment("Engrama__Notes__Path", notesPath)
     .WaitFor(database)
     .WithHttpHealthCheck("/health");
 
