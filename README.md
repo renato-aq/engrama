@@ -147,7 +147,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - [x] ADR-005: Note storage with the Git command line
 - [x] ADR-006: Expected failures as results
 - [x] MCP server over Streamable HTTP
-- [ ] `save_note`, `read_note`, `update_note`, `list_notes`, `search_notes` (keyword only)
+- [x] `save_note`, `read_note`, `update_note`, `list_notes`, `search_notes` (keyword only)
 - [x] Notes stored and committed to a local Git repository
 - [x] Note templates and front matter validation
 - [ ] Connected and used daily from Claude Code
