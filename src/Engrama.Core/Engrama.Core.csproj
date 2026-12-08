@@ -1,5 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- ADR-004: the core references no other project and no infrastructure package. -->
+  <ItemGroup>
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Notes/Templates/*.md" LogicalName="Templates/%(Filename)%(Extension)" />
+  </ItemGroup>
 
 </Project>

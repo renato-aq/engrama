@@ -1,0 +1,171 @@
+using Engrama.Core.Notes;
+using Xunit;
+
+namespace Engrama.Core.Tests.Notes;
+
+public class NoteMarkdownTests
+{
+    private const string Example =
+        """
+        ---
+        title: Rotating mTLS certificates without downtime
+        type: runbook
+        tags: [kubernetes, security, certificates]
+        project: payments-gateway
+        created: 2026-12-02
+        ---
+
+        ## Context
+
+        Text.
+
+        """;
+
+    [Fact]
+    public void Reads_the_fields_and_the_body()
+    {
+        var note = ResultAssert.Success(NoteMarkdown.Parse(Example));
+
+        Assert.Equal("Rotating mTLS certificates without downtime", note.Metadata.Title);
+        Assert.Equal(NoteType.Runbook, note.Metadata.Type);
+        Assert.Equal(["kubernetes", "security", "certificates"], note.Metadata.Tags);
+        Assert.Equal("payments-gateway", note.Metadata.Project);
+        Assert.Equal(new DateOnly(2026, 12, 2), note.Metadata.Created);
+        Assert.Equal("## Context\n\nText.\n", note.Body);
+    }
+
+    [Fact]
+    public void Writes_the_documented_format()
+    {
+        Assert.Equal(Example, NoteMarkdown.Write(ResultAssert.Success(NoteMarkdown.Parse(Example))));
+    }
+
+    [Fact]
+    public void Omits_empty_optional_fields()
+    {
+        var metadata = ResultAssert.Success(NoteMetadata.Create("Title", "note", [], null, new(2026, 12, 4)));
+
+        Assert.Equal(
+            "---\ntitle: Title\ntype: note\ncreated: 2026-12-04\n---\n\nBody\n",
+            NoteMarkdown.Write(new Note(metadata, "Body")));
+    }
+
+    [Theory]
+    [InlineData("Deploy: the hard way")]
+    [InlineData("C# tips #1")]
+    [InlineData("- a dash")]
+    [InlineData("\"quoted\" and 'single' \\ backslash")]
+    [InlineData("null")]
+    [InlineData("~")]
+    [InlineData("true")]
+    [InlineData("2026")]
+    [InlineData("2026-12-04")]
+    [InlineData("---")]
+    [InlineData("{braces} [brackets]")]
+    [InlineData("&anchor *alias !tag %directive @at `tick`")]
+    [InlineData("*alias")]
+    [InlineData("Rotação de certificados 🔐")]
+    public void Preserves_titles_and_tags_with_special_characters(string text)
+    {
+        var metadata = ResultAssert.Success(NoteMetadata.Create(text, "note", ["a", text], null, new(2026, 12, 4)));
+
+        var read = ResultAssert.Success(NoteMarkdown.Parse(NoteMarkdown.Write(new Note(metadata, "Body")))).Metadata;
+
+        Assert.Equal(text, read.Title);
+        Assert.Equal(metadata.Tags, read.Tags);
+    }
+
+    [Fact]
+    public void Keeps_long_titles_on_one_line()
+    {
+        var title = string.Join(' ', Enumerable.Repeat("word:", 30));
+        var metadata = ResultAssert.Success(NoteMetadata.Create(title, "note", null, null, new(2026, 12, 4)));
+
+        Assert.Equal(7, NoteMarkdown.Write(new Note(metadata, "Body")).Split('\n').Length - 1);
+    }
+
+    [Fact]
+    public void Reads_files_edited_in_other_tools()
+    {
+        const string Markdown =
+            "\uFEFF---\r\ntitle: 'Title' # comment\r\ntype: note\r\naliases:\r\n  - x: {y: [z]}\r\n"
+            + "tags:\r\n  - one\r\n  - Two\r\nproject:\r\ncreated: 2026-12-02\r\n---\r\nBody\r\n---\r\nMore";
+
+        var note = ResultAssert.Success(NoteMarkdown.Parse(Markdown));
+
+        Assert.Equal("Title", note.Metadata.Title);
+        Assert.Equal(["one", "two"], note.Metadata.Tags);
+        Assert.Null(note.Metadata.Project);
+        Assert.Equal("Body\r\n---\r\nMore", note.Body);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("# Only a heading")]
+    [InlineData("---\ntitle: Not closed")]
+    public void Refuses_notes_without_front_matter(string markdown)
+    {
+        Assert.Contains(
+            "must start with front matter",
+            ResultAssert.Invalid(NoteMarkdown.Parse(markdown)),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Says_where_the_yaml_is_invalid()
+    {
+        var message = ResultAssert.Invalid(NoteMarkdown.Parse(
+            "---\ntype: note\ntitle: Deploy: the hard way\ncreated: 2026-12-02\n---\n"));
+
+        Assert.Contains("near line 3", message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Reports_every_missing_field_at_once()
+    {
+        var message = ResultAssert.Invalid(NoteMarkdown.Parse("---\n---\nBody"));
+
+        Assert.Contains("`title`", message, StringComparison.Ordinal);
+        Assert.Contains("`type`", message, StringComparison.Ordinal);
+        Assert.Contains("`created`", message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("title: [a]", "`title` must be text")]
+    [InlineData("title: *unknown", "`title` must be text")]
+    [InlineData("tags: kubernetes", "`tags` must be a list")]
+    [InlineData("tags: [[a]]", "`tags` must be a list")]
+    [InlineData("tags: {a: b}", "`tags` must be a list")]
+    [InlineData("created: 02/12/2026", "`created` is required and must be a date")]
+    [InlineData("created: 2026-02-30", "`created` is required and must be a date")]
+    [InlineData("type: note\ntype: study", "`type` appears more than once")]
+    [InlineData("- a\n- b", "must be a list of `field: value` lines")]
+    public void Explains_invalid_fields(string yaml, string expected)
+    {
+        Assert.Contains(
+            expected,
+            ResultAssert.Invalid(NoteMarkdown.Parse($"---\n{yaml}\n---\n")),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Survives_deeply_nested_yaml()
+    {
+        var depth = (NoteMarkdown.MaxFrontMatterLength / 2) - 10;
+        var nested = new string('[', depth) + new string(']', depth);
+
+        // The outcome does not matter: a stack overflow would end the process.
+        NoteMarkdown.Parse($"---\nother: {nested}\n---\n").TryGetValue(out _, out _);
+    }
+
+    [Fact]
+    public void Limits_the_length_of_the_front_matter()
+    {
+        var comment = new string('#', NoteMarkdown.MaxFrontMatterLength);
+
+        Assert.Contains(
+            "The maximum is 16000",
+            ResultAssert.Invalid(NoteMarkdown.Parse($"---\n{comment}\n---\n")),
+            StringComparison.Ordinal);
+    }
+}
