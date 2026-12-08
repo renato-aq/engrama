@@ -5,7 +5,7 @@
 **A self-hosted second brain for AI assistants.**
 Your Markdown notes, searchable by keyword and by meaning, available in every MCP client.
 
-![Status](https://img.shields.io/badge/status-planning-lightgrey)
+![Status](https://img.shields.io/badge/status-phase%201-blue)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4)
 ![MCP](https://img.shields.io/badge/protocol-MCP-black)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-336791)
@@ -224,19 +224,49 @@ Significant decisions are recorded in [`docs/adr`](docs/adr) using a lightweight
 
 ## Getting started
 
-> 🚧 Engrama has no features yet. The steps below start the development environment; usage instructions will be added with Phase 1.
+Prerequisites: the .NET 10 SDK and Git. The [Aspire CLI](https://aspire.dev) and a container runtime, such as Docker or OrbStack, are needed to run the whole stack.
 
-Prerequisites: the .NET 10 SDK, the [Aspire CLI](https://aspire.dev) and a running container runtime such as Docker or OrbStack.
+### 1. Start the MCP server
 
 ```bash
-aspire run      # starts PostgreSQL, Ollama, the MCP server and the worker, with a dashboard
-dotnet test     # runs the tests
-dotnet format   # applies the coding conventions from .editorconfig
+dotnet run --project src/Engrama.Mcp
 ```
 
-The first run downloads the container images and the embedding model.
+The server listens on `http://localhost:5180/mcp`. Phase 1 needs neither PostgreSQL nor Ollama, so this is enough for daily use.
 
-Notes are stored in a Git repository at `~/engrama-notes`, created on the first run. To use another folder, set the environment variable `Engrama__Notes__Path` before `aspire run`. An existing folder must be empty or the root of a Git repository.
+To run the whole stack instead, with PostgreSQL, Ollama, the worker and a dashboard:
+
+```bash
+aspire run      # the first run downloads the container images and the embedding model
+```
+
+Notes are stored in a Git repository at `~/engrama-notes`, created on the first run. To use another folder, set the environment variable `Engrama__Notes__Path`. An existing folder must be empty or the root of a Git repository. Every change made by the assistant is a commit authored by `Engrama <engrama@localhost>`, so `git log` shows what it changed.
+
+### 2. Connect Claude Code
+
+```bash
+claude mcp add --transport http --scope user engrama http://localhost:5180/mcp
+```
+
+Any other MCP client that supports Streamable HTTP connects to the same URL. The server accepts only local connections and has no authentication until Phase 7.
+
+### 3. Use it
+
+Ask in plain language, for example:
+
+> *"Save this as a runbook for the payments-gateway project."*
+> *"Create a project called Payments Gateway: it is the card payments API, I am the tech lead, the stack is .NET and PostgreSQL."*
+> *"What do my notes say about certificate rotation?"*
+> *"List my ADRs."*
+
+A note with a title that already exists is not duplicated: the assistant reads it, merges the new content and updates it.
+
+### Development
+
+```bash
+dotnet test     # runs the tests, including integration tests against real Git repositories
+dotnet format   # applies the coding conventions from .editorconfig
+```
 
 Without the .NET SDK, Docker Compose starts PostgreSQL and Ollama. The Engrama services will be added when they have container images.
 
