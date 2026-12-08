@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Engrama.Core.Notes.ReadNote;
 using Engrama.Core.Notes.SaveNote;
+using Engrama.Core.Notes.UpdateNote;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 
@@ -52,5 +53,28 @@ internal sealed class NoteTools(ToolResults results)
             "read_note",
             () => handler.HandleAsync(path, cancellationToken),
             note => $"Path: {note.Path}\nRevision: {note.Revision}\n\n{note.Content}");
+    }
+
+    [McpServerTool(Name = "update_note", Title = "Update a note", Destructive = true, Idempotent = true, OpenWorld = false)]
+    [Description(
+        """
+        Replaces the complete text of an existing note and commits it. The previous version stays in the Git
+        history. Call read_note first: the revision must be the one it returned, so that changes made in the
+        meantime are not lost. Keep everything worth keeping from the current text.
+        """)]
+    public Task<CallToolResult> UpdateNoteAsync(
+        UpdateNoteHandler handler,
+        [Description("The path of the note, as returned by read_note.")]
+        string path,
+        [Description("The complete new text, front matter included. Keep the path, type, project and created date. The title and tags may change.")]
+        string content,
+        [Description("The revision returned by read_note.")]
+        string revision,
+        CancellationToken cancellationToken = default)
+    {
+        return results.RunAsync(
+            "update_note",
+            () => handler.HandleAsync(new UpdateNoteCommand(path, content, revision), cancellationToken),
+            saved => $"Updated the note at `{saved.Path}`. Revision: `{saved.Revision}`.");
     }
 }

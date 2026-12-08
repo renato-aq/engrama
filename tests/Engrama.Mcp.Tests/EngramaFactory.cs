@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using ModelContextProtocol.Client;
@@ -24,6 +25,20 @@ public sealed class EngramaFactory : WebApplicationFactory<Program>
             ownsHttpClient: true);
 
         return await McpClient.CreateAsync(transport, cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    public string Git(params string[] arguments)
+    {
+        var startInfo = new ProcessStartInfo("git") { WorkingDirectory = NotesPath, RedirectStandardOutput = true };
+        foreach (var argument in arguments)
+        {
+            startInfo.ArgumentList.Add(argument);
+        }
+
+        using var process = Process.Start(startInfo)!;
+        var output = process.StandardOutput.ReadToEnd();
+        process.WaitForExit();
+        return output;
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
