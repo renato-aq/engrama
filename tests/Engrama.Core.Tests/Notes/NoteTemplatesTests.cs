@@ -20,4 +20,13 @@ public class NoteTemplatesTests
     {
         Assert.Null(NoteTemplates.For(NoteType.Note));
     }
+
+    [Fact]
+    public void Lists_the_sections_of_a_template()
+    {
+        Assert.Equal(
+            ["Status", "Context", "Decision", "Alternatives considered", "Consequences"],
+            NoteTemplates.SectionsOf(NoteType.Adr));
+        Assert.Empty(NoteTemplates.SectionsOf(NoteType.Note));
+    }
 }
