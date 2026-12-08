@@ -149,7 +149,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - [x] MCP server over Streamable HTTP
 - [ ] `save_note`, `read_note`, `update_note`, `list_notes`, `search_notes` (keyword only)
 - [ ] Notes stored and committed to a local Git repository
-- [ ] Note templates and front matter validation
+- [x] Note templates and front matter validation
 - [ ] Connected and used daily from Claude Code
 
 **Exit criteria:** I can save and find notes from Claude Code without leaving the terminal.
