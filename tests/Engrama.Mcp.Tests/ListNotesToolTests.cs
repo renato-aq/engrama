@@ -1,0 +1,47 @@
+using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using Xunit;
+
+namespace Engrama.Mcp.Tests;
+
+public sealed class ListNotesToolTests : IAsyncLifetime
+{
+    private readonly EngramaFactory _factory = new();
+    private McpClient _client = null!;
+
+    public async ValueTask InitializeAsync() => _client = await _factory.ConnectAsync();
+
+    public async ValueTask DisposeAsync()
+    {
+        await _client.DisposeAsync();
+        await _factory.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Lists_saved_notes_and_notes_written_by_hand()
+    {
+        await CallAsync("save_note", new() { ["title"] = "Deploy", ["type"] = "runbook", ["body"] = "Steps", ["tags"] = new List<string> { "kubernetes" } });
+        Directory.CreateDirectory(Path.Combine(_factory.NotesPath, "inbox"));
+        await File.WriteAllTextAsync(Path.Combine(_factory.NotesPath, "inbox", "idea.md"), "Idea", TestContext.Current.CancellationToken);
+
+        var all = Text(await CallAsync("list_notes", []));
+        var runbooks = Text(await CallAsync("list_notes", new() { ["type"] = "runbook" }));
+
+        Assert.Equal(
+            $"2 notes match.\n\n- inbox/idea.md | idea | no valid front matter\n- runbooks/deploy.md | Deploy | runbook | {DateTime.Now:yyyy-MM-dd} | tags: kubernetes",
+            all);
+        Assert.StartsWith("1 note matches.", runbooks, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Says_when_nothing_matches()
+    {
+        Assert.Equal("No notes match.", Text(await CallAsync("list_notes", [])));
+    }
+
+    private Task<CallToolResult> CallAsync(string tool, Dictionary<string, object?> arguments) =>
+        _client.CallToolAsync(tool, arguments, cancellationToken: TestContext.Current.CancellationToken).AsTask();
+
+    private static string Text(CallToolResult result) =>
+        Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
+}
