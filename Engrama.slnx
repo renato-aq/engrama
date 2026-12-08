@@ -9,6 +9,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Engrama.ArchitectureTests/Engrama.ArchitectureTests.csproj" />
+    <Project Path="tests/Engrama.Core.Tests/Engrama.Core.Tests.csproj" />
     <Project Path="tests/Engrama.Mcp.Tests/Engrama.Mcp.Tests.csproj" />
   </Folder>
 </Solution>

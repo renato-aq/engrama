@@ -9,11 +9,13 @@ namespace Engrama.ArchitectureTests;
 public class DependencyTests
 {
     [Fact]
-    public void Core_depends_only_on_the_base_class_library()
+    public void Core_depends_only_on_the_base_class_library_and_allowed_libraries()
     {
         // Allow new dependencies here deliberately: the core must stay free of infrastructure.
+        string[] allowed = ["YamlDotNet"];
+
         var forbidden = ReferencesOf("Engrama.Core")
-            .Where(name => !name.StartsWith("System.", StringComparison.Ordinal));
+            .Where(name => !name.StartsWith("System.", StringComparison.Ordinal) && !allowed.Contains(name));
 
         Assert.Empty(forbidden);
     }
