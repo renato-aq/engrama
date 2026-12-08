@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Engrama.Core.Notes;
+using Engrama.Core.Notes.ListNotes;
 using Engrama.Core.Notes.ReadNote;
 using Engrama.Core.Notes.SaveNote;
 using Engrama.Core.Notes.UpdateNote;
@@ -23,6 +24,7 @@ internal static class McpServerSetup
         services.AddTransient<SaveNoteHandler>();
         services.AddTransient<ReadNoteHandler>();
         services.AddTransient<UpdateNoteHandler>();
+        services.AddTransient<ListNotesHandler>();
         services.AddSingleton<ToolResults>();
 
         services

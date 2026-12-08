@@ -1,4 +1,8 @@
 using System.ComponentModel;
+using System.Globalization;
+using System.Text;
+using Engrama.Core.Notes;
+using Engrama.Core.Notes.ListNotes;
 using Engrama.Core.Notes.ReadNote;
 using Engrama.Core.Notes.SaveNote;
 using Engrama.Core.Notes.UpdateNote;
@@ -76,5 +80,67 @@ internal sealed class NoteTools(ToolResults results)
             "update_note",
             () => handler.HandleAsync(new UpdateNoteCommand(path, content, revision), cancellationToken),
             saved => $"Updated the note at `{saved.Path}`. Revision: `{saved.Revision}`.");
+    }
+
+    [McpServerTool(Name = "list_notes", Title = "List notes", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description(
+        """
+        Lists notes in path order, with their title, type, created date and tags. All filters are optional and
+        combined. Use search_notes to find notes about a subject.
+        """)]
+    public Task<CallToolResult> ListNotesAsync(
+        ListNotesHandler handler,
+        [Description("Only notes inside this folder, such as runbooks or projects/payments-gateway.")]
+        string? folder = null,
+        [Description("Only notes of this type: adr, runbook, incident, snippet, meeting, study, note or project.")]
+        string? type = null,
+        [Description("Only notes with this tag.")]
+        string? tag = null,
+        [Description("Only notes of this project, by folder name.")]
+        string? project = null,
+        [Description("The maximum number of notes to return, from 1 to 500. The default is 100.")]
+        int? limit = null,
+        CancellationToken cancellationToken = default)
+    {
+        return results.RunAsync(
+            "list_notes",
+            () => handler.HandleAsync(new ListNotesQuery(folder, type, tag, project, limit), cancellationToken),
+            Describe);
+    }
+
+    private static string Describe(NoteList list)
+    {
+        if (list.Total == 0)
+        {
+            return "No notes match.";
+        }
+
+        var text = new StringBuilder();
+        text.AppendLine(list.Total == 1 ? "1 note matches." : string.Create(CultureInfo.InvariantCulture, $"{list.Total} notes match."));
+        if (list.Notes.Count < list.Total)
+        {
+            text.AppendLine(CultureInfo.InvariantCulture, $"Showing the first {list.Notes.Count}. Add filters or raise the limit to see the rest.");
+        }
+
+        text.AppendLine();
+        foreach (var note in list.Notes)
+        {
+            text.AppendLine(Line(note));
+        }
+
+        return text.ToString().TrimEnd();
+    }
+
+    private static string Line(ScannedNote note)
+    {
+        if (note.Note is not { Metadata: var metadata })
+        {
+            return $"- {note.Path} | {note.Title} | no valid front matter";
+        }
+
+        var tags = metadata.Tags.Count > 0 ? $" | tags: {string.Join(", ", metadata.Tags)}" : "";
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"- {note.Path} | {metadata.Title} | {NoteTypes.NameOf(metadata.Type)} | {metadata.Created:yyyy-MM-dd}{tags}");
     }
 }
