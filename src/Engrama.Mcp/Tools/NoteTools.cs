@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Engrama.Core.Notes.ReadNote;
 using Engrama.Core.Notes.SaveNote;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
@@ -33,5 +34,23 @@ internal sealed class NoteTools(ToolResults results)
             "save_note",
             () => handler.HandleAsync(new SaveNoteCommand(title, type, body, tags, project), cancellationToken),
             saved => $"Saved the note at `{saved.Path}`. Revision: `{saved.Revision}`.");
+    }
+
+    [McpServerTool(Name = "read_note", Title = "Read a note", ReadOnly = true, Idempotent = true, OpenWorld = false)]
+    [Description(
+        """
+        Returns the complete text of a note, front matter included, with its revision. Pass the revision to
+        update_note to change the note.
+        """)]
+    public Task<CallToolResult> ReadNoteAsync(
+        ReadNoteHandler handler,
+        [Description("The path of the note, relative to the knowledge base, such as runbooks/restoring-a-backup.md.")]
+        string path,
+        CancellationToken cancellationToken = default)
+    {
+        return results.RunAsync(
+            "read_note",
+            () => handler.HandleAsync(path, cancellationToken),
+            note => $"Path: {note.Path}\nRevision: {note.Revision}\n\n{note.Content}");
     }
 }
