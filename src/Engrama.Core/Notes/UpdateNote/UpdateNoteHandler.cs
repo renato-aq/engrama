@@ -1,0 +1,102 @@
+using Engrama.Core.Notes.SaveNote;
+
+namespace Engrama.Core.Notes.UpdateNote;
+
+public sealed record UpdateNoteCommand(string? Path, string? Content, string? Revision);
+
+/// <summary>
+/// Replaces the text of an existing note and commits it (ADR-005). The text is stored as received, so
+/// fields of the front matter that Engrama does not know are kept.
+/// </summary>
+public sealed class UpdateNoteHandler(INoteRepository notes)
+{
+    public async Task<Result<SavedNote>> HandleAsync(UpdateNoteCommand command, CancellationToken cancellationToken)
+    {
+        var problems = new List<string>();
+
+        if (!NotePath.Parse(command.Path).TryGetValue(out var path, out var invalidPath))
+        {
+            problems.AddRange(invalidPath.Message.Split('\n'));
+        }
+
+        if (string.IsNullOrWhiteSpace(command.Revision))
+        {
+            problems.Add("`revision` is required: the revision returned by `read_note`.");
+        }
+
+        var content = command.Content ?? "";
+        if (!NoteMarkdown.Parse(content).TryGetValue(out var note, out var invalidContent))
+        {
+            problems.AddRange(invalidContent.Message.Split('\n'));
+        }
+        else if (note.Body.Length > SaveNoteHandler.MaxBodyLength)
+        {
+            problems.Add($"The body has {note.Body.Length} characters. The maximum is {SaveNoteHandler.MaxBodyLength}. Split it into several notes.");
+        }
+
+        if (problems.Count > 0)
+        {
+            return Failure.Invalid(problems);
+        }
+
+        if (!(await notes.ReadAsync(path!, cancellationToken)).TryGetValue(out var current, out var readFailure))
+        {
+            return readFailure.Kind == FailureKind.NotFound ? NotFound(path!) : readFailure;
+        }
+
+        // Notes written by hand may have no valid front matter yet. Then there is nothing to keep.
+        if (NoteMarkdown.Parse(current.Content).TryGetValue(out var previous, out _))
+        {
+            CheckUnchanged(previous.Metadata, note!.Metadata, problems);
+            if (problems.Count > 0)
+            {
+                return Failure.Invalid(problems);
+            }
+        }
+
+        var updated = await notes.UpdateAsync(path!, content, command.Revision!.Trim(), note!.Metadata.Title, cancellationToken);
+        if (!updated.TryGetValue(out var stored, out var failure))
+        {
+            return failure.Kind switch
+            {
+                FailureKind.Conflict => Stale(path!),
+                FailureKind.NotFound => NotFound(path!),
+                _ => failure,
+            };
+        }
+
+        return new SavedNote(stored.Path, stored.Revision);
+    }
+
+    // The path follows from the type and the project, and moving notes is not supported yet.
+    private static void CheckUnchanged(NoteMetadata previous, NoteMetadata next, List<string> problems)
+    {
+        if (next.Created != previous.Created)
+        {
+            problems.Add($"`created` must stay `{previous.Created:yyyy-MM-dd}`.");
+        }
+
+        if (next.Type != previous.Type)
+        {
+            problems.Add($"`type` must stay `{NoteTypes.NameOf(previous.Type)}`, because the folder of the note depends on it.");
+        }
+
+        if (next.Project != previous.Project)
+        {
+            problems.Add(previous.Project is null
+                ? "`project` must stay empty, because the folder of the note depends on it."
+                : $"`project` must stay `{previous.Project}`, because the folder of the note depends on it.");
+        }
+    }
+
+    private static Failure NotFound(NotePath path) =>
+        new(
+            FailureKind.NotFound,
+            $"There is no note at `{path}`. Create it with `save_note`, or find the right path with `list_notes` or `search_notes`.");
+
+    private static Failure Stale(NotePath path) =>
+        new(
+            FailureKind.Conflict,
+            $"The note at `{path}` changed after you read it, so nothing was saved. Read it again with `read_note`, "
+            + "apply your changes to the current text and call `update_note` with the new revision.");
+}
