@@ -63,6 +63,15 @@ public sealed class UpdateNoteToolTests : IAsyncLifetime
         Assert.True(Assert.Single(tools, tool => tool.Name == "update_note").ProtocolTool.Annotations?.DestructiveHint);
     }
 
+    [Fact]
+    public async Task The_tool_asks_to_keep_the_plan()
+    {
+        var tools = await _client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var schema = Assert.Single(tools, tool => tool.Name == "update_note").JsonSchema.GetRawText();
+
+        Assert.Contains("Keep the path, type, project, plan and created date.", schema, StringComparison.Ordinal);
+    }
+
     private Task<CallToolResult> CallAsync(string tool, Dictionary<string, object?> arguments) =>
         _client.CallToolAsync(tool, arguments, cancellationToken: TestContext.Current.CancellationToken).AsTask();
 

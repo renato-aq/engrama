@@ -52,6 +52,7 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
 
         Assert.Contains("\"plan\"", schema, StringComparison.Ordinal);
         Assert.Contains("plan, spec", schema, StringComparison.Ordinal);
+        Assert.Contains("or without a project when project is omitted", schema, StringComparison.Ordinal);
         Assert.Contains("001 Create the DbContext", tool.Description, StringComparison.Ordinal);
     }
 

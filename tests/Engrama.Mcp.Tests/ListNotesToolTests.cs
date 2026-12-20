@@ -48,6 +48,19 @@ public sealed class ListNotesToolTests : IAsyncLifetime
             text);
     }
 
+    [Theory]
+    [InlineData("list_notes")]
+    [InlineData("search_notes")]
+    public async Task The_filters_include_plans_and_specs(string name)
+    {
+        var tools = await _client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var schema = Assert.Single(tools, tool => tool.Name == name).JsonSchema.GetRawText();
+
+        Assert.Contains("\"plan\"", schema, StringComparison.Ordinal);
+        Assert.Contains("Only the plan with this folder name and its specs", schema, StringComparison.Ordinal);
+        Assert.Contains("note, project, plan or spec", schema, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Says_when_nothing_matches()
     {
