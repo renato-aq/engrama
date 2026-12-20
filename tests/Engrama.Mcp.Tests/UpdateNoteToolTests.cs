@@ -39,6 +39,23 @@ public sealed class UpdateNoteToolTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_plan_of_a_spec_cannot_change()
+    {
+        await CallAsync("save_note", new() { ["title"] = "Learn RAG", ["type"] = "plan", ["body"] = "## Goal" });
+        await CallAsync("save_note", new() { ["title"] = "001 Chunking", ["type"] = "spec", ["body"] = "## Goal", ["plan"] = "learn-rag" });
+        const string SpecPath = "plans/learn-rag/specs/001-chunking.md";
+
+        var read = Text(await CallAsync("read_note", new() { ["path"] = SpecPath }));
+        var revision = read.Split('\n')[1]["Revision: ".Length..];
+        var content = read[(read.IndexOf("\n\n", StringComparison.Ordinal) + 2)..].Replace("plan: learn-rag", "plan: other", StringComparison.Ordinal);
+
+        var result = await CallAsync("update_note", new() { ["path"] = SpecPath, ["content"] = content, ["revision"] = revision });
+
+        Assert.True(result.IsError);
+        Assert.Contains("`plan` must stay `learn-rag`", Text(result), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task The_tool_is_listed_as_destructive()
     {
         var tools = await _client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
