@@ -98,10 +98,10 @@ flowchart LR
 
 | Tool | Description | Phase |
 |---|---|---|
-| `save_note` | Create a note with title, body, type and tags | 1 |
+| `save_note` | Create a note with title, body, type and tags, or a plan and its specs | 1 |
 | `read_note` | Read a note by path | 1 |
 | `search_notes` | Search notes (keyword in Phase 1, hybrid from Phase 3) | 1 |
-| `list_notes` | List notes, filtered by folder, type or tag | 1 |
+| `list_notes` | List notes, filtered by folder, type, tag, project or plan | 1 |
 | `update_note` | Edit an existing note (committed as a new revision) | 1 |
 | `move_note` / `delete_note` | Reorganize the knowledge base | 2 |
 | `find_related` | Return notes semantically similar to a given note | 4 |
@@ -114,7 +114,7 @@ Every note is a Markdown file with front matter that drives filtering and rankin
 ```markdown
 ---
 title: Rotating mTLS certificates without downtime
-type: runbook        # adr | runbook | incident | snippet | meeting | study | note | project
+type: runbook        # adr | runbook | incident | snippet | meeting | study | note | project | plan | spec
 tags: [kubernetes, security, certificates]
 project: payments-gateway
 created: 2026-12-02
@@ -124,9 +124,22 @@ created: 2026-12-02
 ...
 ```
 
-Notes about a project live in `projects/<project>/`, and general knowledge lives in one folder per type ([ADR-005](docs/adr/005-note-storage-with-the-git-command-line.md)).
+Notes about a project live in `projects/<project>/`, and general knowledge lives in one folder per type ([ADR-005](docs/adr/005-note-storage-with-the-git-command-line.md)). A plan is a folder of its own, with one note per spec, and a spec names its plan in the `plan` field ([ADR-007](docs/adr/007-plans-and-specs.md)):
 
-Built-in templates cover **project overviews**, **ADRs**, **runbooks**, **incident post-mortems**, **snippets**, **meeting notes** and **study notes**.
+```text
+projects/
+  payments-gateway/
+    overview.md
+    runbooks/   rotating-mtls-certificates.md
+    plans/
+      migrate-to-ef-core/
+        plan.md
+        specs/  001-create-the-dbcontext.md
+plans/          learn-rag/plan.md
+runbooks/       restoring-a-postgresql-backup.md
+```
+
+Built-in templates cover **project overviews**, **ADRs**, **runbooks**, **incident post-mortems**, **snippets**, **meeting notes**, **study notes**, **plans** and **specs**.
 
 ## Roadmap
 
@@ -258,6 +271,7 @@ Ask in plain language, for example:
 > *"Create a project called Payments Gateway: it is the card payments API, I am the tech lead, the stack is .NET and PostgreSQL."*
 > *"What do my notes say about certificate rotation?"*
 > *"List my ADRs."*
+> *"Save this migration plan for the dirf project, with one spec per step."*
 
 A note with a title that already exists is not duplicated: the assistant reads it, merges the new content and updates it.
 
