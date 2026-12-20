@@ -69,25 +69,21 @@ public static class NoteLayout
 
     /// <summary>
     /// The plan that a note belongs to, or null. A spec names its plan in the front matter, which is
-    /// authoritative (ADR-005). A plan has no such field, so it is the folder that holds it, when the note
-    /// is where the layout puts plans.
+    /// authoritative (ADR-005). A plan has no such field, so it is the folder that holds it, only when the
+    /// note is at <c>plans/&lt;plan&gt;/plan.md</c> or <c>projects/&lt;project&gt;/plans/&lt;plan&gt;/plan.md</c>,
+    /// the same places where <see cref="PlansIn"/> finds plans.
     /// </summary>
-    public static string? PlanOf(NotePath path, NoteMetadata metadata)
+    public static string? PlanOf(NotePath path, NoteMetadata metadata) => metadata.Type switch
     {
-        if (metadata.Type == NoteType.Spec)
+        NoteType.Spec => metadata.Plan,
+        NoteType.Plan => path.Value.Split('/') switch
         {
-            return metadata.Plan;
-        }
-
-        var segments = path.Value.Split('/');
-
-        return metadata.Type == NoteType.Plan
-            && segments.Length >= 3
-            && segments[^1] == PlanFile
-            && segments[^3] == PlansFolder
-            ? segments[^2]
-            : null;
-    }
+            [PlansFolder, var plan, PlanFile] => plan,
+            [ProjectsFolder, _, PlansFolder, var plan, PlanFile] => plan,
+            _ => null,
+        },
+        _ => null,
+    };
 
     /// <summary>
     /// The project whose folder holds the note, or null for general knowledge.

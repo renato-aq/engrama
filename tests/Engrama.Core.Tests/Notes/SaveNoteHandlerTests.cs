@@ -104,7 +104,8 @@ public class SaveNoteHandlerTests
         Assert.Equal(FailureKind.NotFound, failure.Kind);
         Assert.Contains("The plan `learn-rag` does not exist in the project `dirf`.", failure.Message, StringComparison.Ordinal);
         Assert.Contains("The existing plans of the project `dirf` are: `migracao-para-ef-core`, `upgrade-angular`.", failure.Message, StringComparison.Ordinal);
-        Assert.Contains("type `plan`", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("Use one of them, or create the plan first by saving a note of type `plan` with the project `dirf`.", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("`projects/dirf/plans/<plan>/plan.md`", failure.Message, StringComparison.Ordinal);
         Assert.Equal(6, _notes.Notes.Count);
     }
 
@@ -117,7 +118,42 @@ public class SaveNoteHandlerTests
 
         Assert.False(result.TryGetValue(out _, out var failure));
         Assert.Equal(FailureKind.NotFound, failure.Kind);
-        Assert.Contains("does not exist without a project. There are no plans without a project yet.", failure.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "does not exist without a project. There are no plans without a project yet. To add specs, create the "
+            + "plan first by saving a note of type `plan` without `project`.",
+            failure.Message,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("Use one of them", failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("same `project`", failure.Message, StringComparison.Ordinal);
+        Assert.Single(_notes.Notes);
+    }
+
+    [Fact]
+    public async Task Lists_the_plans_without_a_project_when_the_plan_of_a_general_spec_is_missing()
+    {
+        _notes.Add("plans/learn-rag/plan.md", "x");
+        _notes.Add("plans/learn-go/plan.md", "x");
+        _notes.Add("projects/dirf/plans/migracao-para-ef-core/plan.md", "x");
+
+        var result = await SaveAsync(new("001 Chunking", "spec", "x", null, null, "migracao-para-ef-core"));
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Equal(FailureKind.NotFound, failure.Kind);
+        Assert.Contains("The existing plans without a project are: `learn-go`, `learn-rag`. Use one of them, or create the plan first by saving a note of type `plan` without `project`.", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("`plans/<plan>/plan.md`", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(3, _notes.Notes.Count);
+    }
+
+    [Fact]
+    public async Task Refuses_a_plan_in_a_project_that_does_not_exist()
+    {
+        _notes.Add("projects/dirf/overview.md", "x");
+
+        var result = await SaveAsync(new("Migrate", "plan", "x", null, "nope"));
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Equal(FailureKind.NotFound, failure.Kind);
+        Assert.Contains("The project `nope` does not exist. The existing projects are: `dirf`.", failure.Message, StringComparison.Ordinal);
         Assert.Single(_notes.Notes);
     }
 

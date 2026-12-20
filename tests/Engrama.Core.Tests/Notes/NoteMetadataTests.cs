@@ -71,6 +71,17 @@ public class NoteMetadataTests
             StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("note")]
+    [InlineData("plan")]
+    public void A_plan_that_must_be_omitted_is_not_also_asked_to_be_a_folder_name(string type)
+    {
+        var message = ResultAssert.Invalid(NoteMetadata.Create("Title", type, null, null, "My Plan", _today));
+
+        Assert.Contains("Omit `plan`.", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("must be the folder name", message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void The_plan_must_be_a_folder_name()
     {
