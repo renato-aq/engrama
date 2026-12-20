@@ -113,16 +113,20 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time)
     private static Failure PlanNotFound(string plan, string? project, HashSet<string> plans)
     {
         var scope = project is null ? "without a project" : $"of the project `{project}`";
-        var existing = plans.Count == 0
-            ? $"There are no plans {scope} yet."
-            : $"The existing plans {scope} are: " + string.Join(", ", plans.Order(StringComparer.Ordinal).Select(name => $"`{name}`")) + ".";
+        var where = project is null ? "without a project" : $"in the project `{project}`";
+        var create = project is null
+            ? "create the plan first by saving a note of type `plan` without `project`"
+            : $"create the plan first by saving a note of type `plan` with the project `{project}`";
+        var next = plans.Count == 0
+            ? $"There are no plans {scope} yet. To add specs, {create}."
+            : $"The existing plans {scope} are: "
+                + string.Join(", ", plans.Order(StringComparer.Ordinal).Select(name => $"`{name}`"))
+                + $". Use one of them, or {create}.";
 
         return new Failure(
             FailureKind.NotFound,
-            $"The plan `{plan}` does not exist {(project is null ? "without a project" : $"in the project `{project}`")}. "
-            + $"{existing} Use one of them, or create the plan first by saving a note of type `plan` with the same "
-            + "`project`. The folder name of a plan is in the path returned when it was saved, such as "
-            + "`plans/<plan>/plan.md`.");
+            $"The plan `{plan}` does not exist {where}. {next} The folder name of a plan is in the path returned "
+            + $"when it was saved, such as `{NoteLayout.PlanPathFor(project, "<plan>")}`.");
     }
 
     private static Failure TitleTaken(NotePath path) =>

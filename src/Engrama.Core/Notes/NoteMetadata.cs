@@ -166,14 +166,14 @@ public sealed class NoteMetadata
             return null;
         }
 
+        // Asking to fix the value of a field that must be omitted would contradict the first message.
         if (type is { } other && other != NoteType.Spec)
         {
             problems.Add(other == NoteType.Plan
                 ? "`plan` is only for notes of type `spec`. A plan is named after its title. Omit `plan`."
                 : "`plan` is only for notes of type `spec`. Omit `plan`.");
         }
-
-        if (!Slug.IsValid(plan))
+        else if (!Slug.IsValid(plan))
         {
             var suggestion = Slug.From(plan);
             problems.Add(

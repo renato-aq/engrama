@@ -5,9 +5,10 @@ public sealed record ListNotesQuery(string? Folder, string? Type, string? Tag, s
 public sealed record NoteList(IReadOnlyList<ScannedNote> Notes, int Total);
 
 /// <summary>
-/// Lists notes in path order. Filters on type, tag, project and plan use the front matter, which is
+/// Lists notes in path order. Filters on type, tag and project use the front matter, which is
 /// authoritative (ADR-005), so notes without valid front matter only match a folder. The plan filter
-/// returns the plan and its specs (ADR-007).
+/// returns the plan and its specs (ADR-007): a spec by its <c>plan</c> field, and a plan note, which has no
+/// such field, by the folder that holds it (<see cref="NoteLayout.PlanOf"/>).
 /// </summary>
 public sealed class ListNotesHandler(INoteRepository notes)
 {

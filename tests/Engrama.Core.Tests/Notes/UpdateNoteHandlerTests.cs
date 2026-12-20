@@ -73,6 +73,36 @@ public class UpdateNoteHandlerTests
     }
 
     [Fact]
+    public async Task Updates_a_plan_note_that_keeps_no_plan_field()
+    {
+        const string PlanPath = "plans/migrate/plan.md";
+        const string Plan = "---\ntitle: Migrate\ntype: plan\ncreated: 2026-12-01\n---\n\nv1\n";
+        _notes.Add(PlanPath, Plan);
+
+        var renamed = Plan.Replace("title: Migrate", "title: Migrate to EF Core", StringComparison.Ordinal).Replace("v1", "v2", StringComparison.Ordinal);
+        var saved = ResultAssert.Success(await UpdateAsync(PlanPath, renamed, _notes.Notes[PlanPath].Revision));
+        var withPlan = ResultAssert.Invalid(await UpdateAsync(PlanPath, renamed.Replace("type: plan\n", "type: plan\nplan: migrate\n", StringComparison.Ordinal), _notes.Notes[PlanPath].Revision));
+
+        Assert.Equal(PlanPath, saved.Path.Value);
+        Assert.Equal(renamed, _notes.Notes[PlanPath].Content);
+        Assert.Contains("`plan` is only for notes of type `spec`", withPlan, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_spec_cannot_drop_its_plan_by_changing_its_type()
+    {
+        const string SpecPath = "plans/migrate/specs/001-a.md";
+        const string Spec = "---\ntitle: 001 A\ntype: spec\nplan: migrate\ncreated: 2026-12-01\n---\n\nv1\n";
+        _notes.Add(SpecPath, Spec);
+
+        var message = ResultAssert.Invalid(await UpdateAsync(SpecPath, Spec.Replace("type: spec\nplan: migrate\n", "type: note\n", StringComparison.Ordinal), _notes.Notes[SpecPath].Revision));
+
+        Assert.Contains("`type` must stay `spec`", message, StringComparison.Ordinal);
+        Assert.Contains("`plan` must stay `migrate`", message, StringComparison.Ordinal);
+        Assert.Equal(Spec, _notes.Notes[SpecPath].Content);
+    }
+
+    [Fact]
     public async Task A_note_without_a_plan_cannot_gain_one()
     {
         var message = ResultAssert.Invalid(await UpdateAsync(Path, Original.Replace("type: runbook", "type: spec", StringComparison.Ordinal).Replace("project: payments\n", "project: payments\nplan: migrate\n", StringComparison.Ordinal), Revision));

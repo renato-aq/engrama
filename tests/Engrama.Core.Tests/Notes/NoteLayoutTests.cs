@@ -58,6 +58,11 @@ public class NoteLayoutTests
     [InlineData("projects/payments/plans/migrate/plan.md", "plan", null, "migrate")]
     [InlineData("plans/migrate/plan.md", "plan", null, "migrate")]
     [InlineData("notes/migrate.md", "plan", null, null)]
+    [InlineData("plans/migrate/other.md", "plan", null, null)]
+    [InlineData("archive/plans/migrate/plan.md", "plan", null, null)]
+    [InlineData("foo/bar/plans/migrate/plan.md", "plan", null, null)]
+    [InlineData("projects/payments/plans/migrate/specs/plan.md", "plan", null, null)]
+    [InlineData("projects/payments/plans/a/specs/plans/migrate/plan.md", "plan", null, null)]
     [InlineData("anywhere/001-a.md", "spec", "migrate", "migrate")]
     [InlineData("plans/migrate/notes.md", "note", null, null)]
     public void Finds_the_plan_of_a_note(string path, string type, string? plan, string? expected)
