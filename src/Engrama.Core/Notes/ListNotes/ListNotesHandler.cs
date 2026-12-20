@@ -1,12 +1,13 @@
 namespace Engrama.Core.Notes.ListNotes;
 
-public sealed record ListNotesQuery(string? Folder, string? Type, string? Tag, string? Project, int? Limit);
+public sealed record ListNotesQuery(string? Folder, string? Type, string? Tag, string? Project, int? Limit, string? Plan = null);
 
 public sealed record NoteList(IReadOnlyList<ScannedNote> Notes, int Total);
 
 /// <summary>
-/// Lists notes in path order. Filters on type, tag and project use the front matter, which is
-/// authoritative (ADR-005), so notes without valid front matter only match a folder.
+/// Lists notes in path order. Filters on type, tag, project and plan use the front matter, which is
+/// authoritative (ADR-005), so notes without valid front matter only match a folder. The plan filter
+/// returns the plan and its specs (ADR-007).
 /// </summary>
 public sealed class ListNotesHandler(INoteRepository notes)
 {
@@ -19,6 +20,7 @@ public sealed class ListNotesHandler(INoteRepository notes)
         var folder = query.Folder?.Trim().Trim('/');
         var tag = string.IsNullOrWhiteSpace(query.Tag) ? null : NoteMetadata.NormalizeTag(query.Tag);
         var project = string.IsNullOrWhiteSpace(query.Project) ? null : query.Project.Trim();
+        var plan = string.IsNullOrWhiteSpace(query.Plan) ? null : query.Plan.Trim();
         NoteType? type = null;
 
         if (!string.IsNullOrWhiteSpace(query.Type))
@@ -49,6 +51,7 @@ public sealed class ListNotesHandler(INoteRepository notes)
             .Where(note => type is null || note.Note?.Metadata.Type == type)
             .Where(note => tag is null || (note.Note?.Metadata.Tags.Contains(tag) ?? false))
             .Where(note => project is null || note.Note?.Metadata.Project == project)
+            .Where(note => plan is null || (note.Note is { } parsed && NoteLayout.PlanOf(note.Path, parsed.Metadata) == plan))
             .ToList();
 
         return new NoteList([.. matches.Take(limit)], matches.Count);
