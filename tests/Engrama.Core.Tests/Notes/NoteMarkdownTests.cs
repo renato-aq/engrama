@@ -41,9 +41,37 @@ public class NoteMarkdownTests
     }
 
     [Fact]
+    public void Reads_and_writes_the_plan_of_a_spec()
+    {
+        const string Spec = "---\ntitle: \"001 Create the DbContext\"\ntype: spec\nproject: dirf\nplan: migrate-to-ef-core\ncreated: 2026-12-20\n---\n\n## Goal\n";
+
+        var note = ResultAssert.Success(NoteMarkdown.Parse(Spec));
+
+        Assert.Equal("migrate-to-ef-core", note.Metadata.Plan);
+        Assert.Equal(Spec, NoteMarkdown.Write(note));
+    }
+
+    [Fact]
+    public void Notes_without_a_plan_keep_parsing()
+    {
+        Assert.Null(ResultAssert.Success(NoteMarkdown.Parse(Example)).Metadata.Plan);
+    }
+
+    [Theory]
+    [InlineData("type: spec\n", "`plan` is required")]
+    [InlineData("type: note\nplan: migrate\n", "`plan` is only for notes of type `spec`")]
+    [InlineData("type: spec\nplan: [a, b]\n", "`plan` must be text")]
+    public void Refuses_a_plan_that_does_not_fit_the_type(string fields, string expected)
+    {
+        var markdown = $"---\ntitle: Title\n{fields}created: 2026-12-20\n---\n\nBody\n";
+
+        Assert.Contains(expected, ResultAssert.Invalid(NoteMarkdown.Parse(markdown)), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Omits_empty_optional_fields()
     {
-        var metadata = ResultAssert.Success(NoteMetadata.Create("Title", "note", [], null, new(2026, 12, 4)));
+        var metadata = ResultAssert.Success(NoteMetadata.Create("Title", "note", [], null, null, new(2026, 12, 4)));
 
         Assert.Equal(
             "---\ntitle: Title\ntype: note\ncreated: 2026-12-04\n---\n\nBody\n",
@@ -67,7 +95,7 @@ public class NoteMarkdownTests
     [InlineData("Rotação de certificados 🔐")]
     public void Preserves_titles_and_tags_with_special_characters(string text)
     {
-        var metadata = ResultAssert.Success(NoteMetadata.Create(text, "note", ["a", text], null, new(2026, 12, 4)));
+        var metadata = ResultAssert.Success(NoteMetadata.Create(text, "note", ["a", text], null, null, new(2026, 12, 4)));
 
         var read = ResultAssert.Success(NoteMarkdown.Parse(NoteMarkdown.Write(new Note(metadata, "Body")))).Metadata;
 
@@ -79,7 +107,7 @@ public class NoteMarkdownTests
     public void Keeps_long_titles_on_one_line()
     {
         var title = string.Join(' ', Enumerable.Repeat("word:", 30));
-        var metadata = ResultAssert.Success(NoteMetadata.Create(title, "note", null, null, new(2026, 12, 4)));
+        var metadata = ResultAssert.Success(NoteMetadata.Create(title, "note", null, null, null, new(2026, 12, 4)));
 
         Assert.Equal(7, NoteMarkdown.Write(new Note(metadata, "Body")).Split('\n').Length - 1);
     }

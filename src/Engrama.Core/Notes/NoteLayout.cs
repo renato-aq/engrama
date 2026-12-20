@@ -7,6 +7,9 @@ public static class NoteLayout
 {
     public const string ProjectsFolder = "projects";
     public const string OverviewFile = "overview.md";
+    public const string PlansFolder = "plans";
+    public const string PlanFile = "plan.md";
+    public const string SpecsFolder = "specs";
 
     public static string FolderOf(NoteType type) => type switch
     {
@@ -18,21 +21,72 @@ public static class NoteLayout
         NoteType.Study => "studies",
         NoteType.Note => "notes",
         NoteType.Project => ProjectsFolder,
+        NoteType.Plan => PlansFolder,
+        NoteType.Spec => SpecsFolder,
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 
     /// <summary>
-    /// The path of a new note. The slug of the title must not be empty.
+    /// The path of a new note. The slug of the title must not be empty. A plan is a folder named after its
+    /// title, and its specs go inside it (ADR-007).
     /// </summary>
     public static NotePath PathFor(NoteMetadata metadata)
     {
-        var path = metadata.Type == NoteType.Project
-            ? $"{ProjectsFolder}/{metadata.Project}/{OverviewFile}"
-            : $"{ProjectFolder(metadata.Project)}{FolderOf(metadata.Type)}/{Slug.From(metadata.Title)}{NotePath.Extension}";
+        var slug = Slug.From(metadata.Title);
+        var path = metadata.Type switch
+        {
+            NoteType.Project => $"{ProjectsFolder}/{metadata.Project}/{OverviewFile}",
+            NoteType.Plan => PlanPathFor(metadata.Project, slug),
+            NoteType.Spec => $"{PlanFolder(metadata.Project, metadata.Plan!)}{SpecsFolder}/{slug}{NotePath.Extension}",
+            _ => $"{ProjectFolder(metadata.Project)}{FolderOf(metadata.Type)}/{slug}{NotePath.Extension}",
+        };
 
         return NotePath.Parse(path).TryGetValue(out var value, out var failure)
             ? value
             : throw new InvalidOperationException($"The layout produced an invalid path: {failure.Message}");
+    }
+
+    /// <summary>
+    /// The path of the note of a plan, in a project or at the root when <paramref name="project"/> is null.
+    /// The plan exists when this file exists.
+    /// </summary>
+    public static string PlanPathFor(string? project, string plan) => $"{PlanFolder(project, plan)}{PlanFile}";
+
+    /// <summary>
+    /// The plans of a project, or of the root when <paramref name="project"/> is null: the folders that hold
+    /// a plan note.
+    /// </summary>
+    public static IEnumerable<string> PlansIn(IEnumerable<NotePath> paths, string? project)
+    {
+        var prefix = $"{ProjectFolder(project)}{PlansFolder}/";
+
+        return paths
+            .Where(path => path.Value.StartsWith(prefix, StringComparison.Ordinal))
+            .Select(path => path.Value[prefix.Length..].Split('/'))
+            .Where(segments => segments is [_, PlanFile])
+            .Select(segments => segments[0]);
+    }
+
+    /// <summary>
+    /// The plan that a note belongs to, or null. A spec names its plan in the front matter, which is
+    /// authoritative (ADR-005). A plan has no such field, so it is the folder that holds it, when the note
+    /// is where the layout puts plans.
+    /// </summary>
+    public static string? PlanOf(NotePath path, NoteMetadata metadata)
+    {
+        if (metadata.Type == NoteType.Spec)
+        {
+            return metadata.Plan;
+        }
+
+        var segments = path.Value.Split('/');
+
+        return metadata.Type == NoteType.Plan
+            && segments.Length >= 3
+            && segments[^1] == PlanFile
+            && segments[^3] == PlansFolder
+            ? segments[^2]
+            : null;
     }
 
     /// <summary>
@@ -47,4 +101,7 @@ public static class NoteLayout
 
     private static string ProjectFolder(string? project) =>
         project is null ? "" : $"{ProjectsFolder}/{project}/";
+
+    private static string PlanFolder(string? project, string plan) =>
+        $"{ProjectFolder(project)}{PlansFolder}/{plan}/";
 }

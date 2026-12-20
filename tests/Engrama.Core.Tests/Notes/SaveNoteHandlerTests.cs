@@ -62,6 +62,101 @@ public class SaveNoteHandlerTests
     }
 
     [Fact]
+    public async Task A_plan_note_creates_a_folder_named_after_its_title()
+    {
+        _notes.Add("projects/dirf/overview.md", "x");
+
+        var general = ResultAssert.Success(await SaveAsync(new("Learn RAG", "plan", "## Goal\n", null, null)));
+        var inProject = ResultAssert.Success(await SaveAsync(new("Migração para EF Core", "plan", "## Goal\n", null, "dirf")));
+
+        Assert.Equal("plans/learn-rag/plan.md", general.Path.Value);
+        Assert.Equal("projects/dirf/plans/migracao-para-ef-core/plan.md", inProject.Path.Value);
+        Assert.DoesNotContain("plan:", _notes.Notes[inProject.Path.Value].Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Saves_a_spec_in_the_folder_of_its_plan()
+    {
+        _notes.Add("projects/dirf/overview.md", "x");
+        _notes.Add("projects/dirf/plans/migracao-para-ef-core/plan.md", "x");
+
+        var saved = ResultAssert.Success(await SaveAsync(new("001 Criar o DbContext", "spec", "## Goal\n", null, "dirf", "migracao-para-ef-core")));
+
+        Assert.Equal("projects/dirf/plans/migracao-para-ef-core/specs/001-criar-o-dbcontext.md", saved.Path.Value);
+        Assert.Equal(
+            "---\ntitle: \"001 Criar o DbContext\"\ntype: spec\nproject: dirf\nplan: migracao-para-ef-core\ncreated: 2026-12-08\n---\n\n## Goal\n",
+            _notes.Notes[saved.Path.Value].Content);
+    }
+
+    [Fact]
+    public async Task Refuses_a_spec_whose_plan_does_not_exist_in_the_project_and_lists_its_plans()
+    {
+        _notes.Add("projects/dirf/overview.md", "x");
+        _notes.Add("projects/dirf/plans/migracao-para-ef-core/plan.md", "x");
+        _notes.Add("projects/dirf/plans/upgrade-angular/plan.md", "x");
+        _notes.Add("projects/dirf/plans/no-plan-note/specs/001-a.md", "x");
+        _notes.Add("projects/other/plans/elsewhere/plan.md", "x");
+        _notes.Add("plans/learn-rag/plan.md", "x");
+
+        var result = await SaveAsync(new("001 Criar o DbContext", "spec", "x", null, "dirf", "learn-rag"));
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Equal(FailureKind.NotFound, failure.Kind);
+        Assert.Contains("The plan `learn-rag` does not exist in the project `dirf`.", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("The existing plans of the project `dirf` are: `migracao-para-ef-core`, `upgrade-angular`.", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("type `plan`", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(6, _notes.Notes.Count);
+    }
+
+    [Fact]
+    public async Task Refuses_a_spec_whose_plan_does_not_exist_without_a_project()
+    {
+        _notes.Add("projects/dirf/plans/migracao-para-ef-core/plan.md", "x");
+
+        var result = await SaveAsync(new("001 Chunking", "spec", "x", null, null, "migracao-para-ef-core"));
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Equal(FailureKind.NotFound, failure.Kind);
+        Assert.Contains("does not exist without a project. There are no plans without a project yet.", failure.Message, StringComparison.Ordinal);
+        Assert.Single(_notes.Notes);
+    }
+
+    [Fact]
+    public async Task Checks_the_project_of_a_spec_before_its_plan()
+    {
+        var result = await SaveAsync(new("001 A", "spec", "x", null, "nope", "migrate"));
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Contains("The project `nope` does not exist", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("plans/learn-rag/plan.md", "Learn RAG", "plan", null)]
+    [InlineData("plans/learn-rag/specs/001-chunking.md", "001 Chunking", "spec", "learn-rag")]
+    public async Task A_taken_plan_or_spec_title_explains_how_to_merge(string path, string title, string type, string? plan)
+    {
+        _notes.Add("plans/learn-rag/plan.md", "old");
+        _notes.Add("plans/learn-rag/specs/001-chunking.md", "old");
+
+        var result = await SaveAsync(new(title, type, "new", null, null, plan));
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Equal(FailureKind.Conflict, failure.Kind);
+        Assert.Contains($"`{path}`", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("`update_note`", failure.Message, StringComparison.Ordinal);
+        Assert.Equal("old", _notes.Notes[path].Content);
+    }
+
+    [Fact]
+    public async Task Refuses_a_plan_for_a_note_that_is_not_a_spec()
+    {
+        var message = ResultAssert.Invalid(await SaveAsync(new("Deploy", "runbook", "x", null, null, "migrate")));
+
+        Assert.Contains("`plan` is only for notes of type `spec`", message, StringComparison.Ordinal);
+        Assert.Empty(_notes.Notes);
+    }
+
+    [Fact]
     public async Task A_taken_title_saves_nothing_and_explains_how_to_merge()
     {
         _notes.Add("runbooks/deploy.md", "old");

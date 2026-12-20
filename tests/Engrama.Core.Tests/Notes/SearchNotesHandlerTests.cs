@@ -85,6 +85,18 @@ public class SearchNotesHandlerTests
     }
 
     [Fact]
+    public async Task The_plan_filter_returns_the_plan_and_its_specs()
+    {
+        _notes.Add("plans/rotation/plan.md", Note("Automate certificate rotation", "plan", "[]", "Certificates rotate by hand today."));
+        _notes.Add("plans/rotation/specs/001-install.md", "---\ntitle: 001 Install cert-manager\ntype: spec\nplan: rotation\ncreated: 2026-12-08\n---\n\nInstall it for certificate renewal.\n");
+        _notes.Add("plans/other/plan.md", Note("Other certificate plan", "plan", "[]", "Certificate."));
+
+        var results = ResultAssert.Success(await SearchAsync(new("certificate", null, null, null, null, "rotation")));
+
+        Assert.Equal(["plans/rotation/plan.md", "plans/rotation/specs/001-install.md"], results.Hits.Select(hit => hit.Note.Path.Value).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public async Task Limits_the_hits_but_counts_them_all()
     {
         var results = ResultAssert.Success(await SearchAsync(new("certificate", null, null, null, 1)));

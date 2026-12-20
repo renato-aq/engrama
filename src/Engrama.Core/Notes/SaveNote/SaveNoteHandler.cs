@@ -1,12 +1,13 @@
 namespace Engrama.Core.Notes.SaveNote;
 
 public sealed record SaveNoteCommand(
-    string? Title, string? Type, string? Body, IReadOnlyList<string>? Tags, string? Project);
+    string? Title, string? Type, string? Body, IReadOnlyList<string>? Tags, string? Project, string? Plan = null);
 
 public sealed record SavedNote(NotePath Path, string Revision);
 
 /// <summary>
-/// Creates a note in the folder of its type and project, and commits it (ADR-005).
+/// Creates a note in the folder of its type and project, and commits it (ADR-005). A spec goes inside the
+/// folder of its plan (ADR-007).
 /// </summary>
 public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time)
 {
@@ -20,12 +21,25 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time)
         }
 
         var metadata = note.Metadata;
-        if (metadata.Type != NoteType.Project && metadata.Project is not null)
+        var checksProject = metadata.Type != NoteType.Project && metadata.Project is not null;
+        var checksPlan = metadata.Type == NoteType.Spec;
+        IReadOnlyList<NotePath> paths = checksProject || checksPlan ? await notes.ListAsync(cancellationToken) : [];
+
+        if (checksProject)
         {
-            var projects = await ProjectsAsync(cancellationToken);
-            if (!projects.Contains(metadata.Project))
+            var projects = paths.Select(NoteLayout.ProjectOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
+            if (!projects.Contains(metadata.Project!))
             {
-                return ProjectNotFound(metadata.Project, projects);
+                return ProjectNotFound(metadata.Project!, projects);
+            }
+        }
+
+        if (checksPlan)
+        {
+            var plans = NoteLayout.PlansIn(paths, metadata.Project).ToHashSet(StringComparer.Ordinal);
+            if (!plans.Contains(metadata.Plan!))
+            {
+                return PlanNotFound(metadata.Plan!, metadata.Project, plans);
             }
         }
 
@@ -73,7 +87,7 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time)
         }
 
         var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
-        var metadata = NoteMetadata.Create(title, command.Type, command.Tags, project, today);
+        var metadata = NoteMetadata.Create(title, command.Type, command.Tags, project, command.Plan, today);
 
         if (!metadata.TryGetValue(out var value, out var failure))
         {
@@ -81,13 +95,6 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time)
         }
 
         return problems.Count > 0 ? Failure.Invalid(problems) : new Note(value!, command.Body!);
-    }
-
-    private async Task<HashSet<string>> ProjectsAsync(CancellationToken cancellationToken)
-    {
-        var paths = await notes.ListAsync(cancellationToken);
-
-        return paths.Select(NoteLayout.ProjectOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
     }
 
     private static Failure ProjectNotFound(string project, HashSet<string> projects)
@@ -101,6 +108,21 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time)
             $"The project `{project}` does not exist. {existing} Use one of them, omit `project` for general "
             + "knowledge, or create the project first by saving a note of type `project` whose title is the name "
             + "of the project.");
+    }
+
+    private static Failure PlanNotFound(string plan, string? project, HashSet<string> plans)
+    {
+        var scope = project is null ? "without a project" : $"of the project `{project}`";
+        var existing = plans.Count == 0
+            ? $"There are no plans {scope} yet."
+            : $"The existing plans {scope} are: " + string.Join(", ", plans.Order(StringComparer.Ordinal).Select(name => $"`{name}`")) + ".";
+
+        return new Failure(
+            FailureKind.NotFound,
+            $"The plan `{plan}` does not exist {(project is null ? "without a project" : $"in the project `{project}`")}. "
+            + $"{existing} Use one of them, or create the plan first by saving a note of type `plan` with the same "
+            + "`project`. The folder name of a plan is in the path returned when it was saved, such as "
+            + "`plans/<plan>/plan.md`.");
     }
 
     private static Failure TitleTaken(NotePath path) =>

@@ -59,6 +59,29 @@ public class UpdateNoteHandlerTests
     }
 
     [Fact]
+    public async Task Keeps_the_plan_of_a_spec()
+    {
+        const string SpecPath = "plans/migrate/specs/001-a.md";
+        const string Spec = "---\ntitle: 001 A\ntype: spec\nplan: migrate\ncreated: 2026-12-01\n---\n\nv1\n";
+        _notes.Add(SpecPath, Spec);
+
+        var moved = ResultAssert.Invalid(await UpdateAsync(SpecPath, Spec.Replace("plan: migrate", "plan: other", StringComparison.Ordinal), _notes.Notes[SpecPath].Revision));
+        var kept = ResultAssert.Success(await UpdateAsync(SpecPath, Spec.Replace("v1", "v2", StringComparison.Ordinal), _notes.Notes[SpecPath].Revision));
+
+        Assert.Contains("`plan` must stay `migrate`, because the folder of the note depends on it.", moved, StringComparison.Ordinal);
+        Assert.Equal(SpecPath, kept.Path.Value);
+    }
+
+    [Fact]
+    public async Task A_note_without_a_plan_cannot_gain_one()
+    {
+        var message = ResultAssert.Invalid(await UpdateAsync(Path, Original.Replace("type: runbook", "type: spec", StringComparison.Ordinal).Replace("project: payments\n", "project: payments\nplan: migrate\n", StringComparison.Ordinal), Revision));
+
+        Assert.Contains("`plan` must stay empty", message, StringComparison.Ordinal);
+        Assert.Equal(Original, _notes.Notes[Path].Content);
+    }
+
+    [Fact]
     public async Task Gives_front_matter_to_a_note_written_without_it()
     {
         _notes.Add("notes/draft.md", "Just text");

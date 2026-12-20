@@ -50,7 +50,7 @@ public static class NoteMarkdown
 
         var created = ValidateCreated(fields.Created, problems);
         var metadata = NoteMetadata.Validate(
-            fields.Title, fields.Type, fields.Tags, fields.Project, created, problems);
+            fields.Title, fields.Type, fields.Tags, fields.Project, fields.Plan, created, problems);
 
         return problems.Count > 0 ? Failure.Invalid(problems) : new Note(metadata, body);
     }
@@ -83,6 +83,11 @@ public static class NoteMarkdown
         if (metadata.Project is not null)
         {
             EmitField("project", metadata.Project);
+        }
+
+        if (metadata.Plan is not null)
+        {
+            EmitField("plan", metadata.Plan);
         }
 
         emitter.Emit(new Scalar("created"));
@@ -176,6 +181,9 @@ public static class NoteMarkdown
                     break;
                 case "project":
                     fields.Project = ReadText(parser, key.Value, problems);
+                    break;
+                case "plan":
+                    fields.Plan = ReadText(parser, key.Value, problems);
                     break;
                 case "created":
                     fields.Created = ReadText(parser, key.Value, problems);
@@ -287,6 +295,8 @@ public static class NoteMarkdown
         public List<string>? Tags { get; set; }
 
         public string? Project { get; set; }
+
+        public string? Plan { get; set; }
 
         public string? Created { get; set; }
     }

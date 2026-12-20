@@ -18,6 +18,28 @@ public class ListNotesHandlerTests
     }
 
     [Fact]
+    public async Task The_plan_filter_returns_the_plan_and_its_specs()
+    {
+        _notes.Add("projects/payments/plans/migrate/plan.md", Note("Migrate", "plan", "[]", "payments"));
+        _notes.Add("projects/payments/plans/migrate/specs/001-a.md", Spec("001 A", "payments", "migrate"));
+        _notes.Add("projects/payments/plans/migrate/specs/002-b.md", Spec("002 B", "payments", "migrate"));
+        _notes.Add("projects/payments/plans/other/plan.md", Note("Other", "plan", "[]", "payments"));
+        _notes.Add("plans/migrate/plan.md", Note("Migrate", "plan", "[]", null));
+        _notes.Add("plans/migrate/specs/001-c.md", Spec("001 C", null, "migrate"));
+        _notes.Add("plans/migrate/specs/draft.md", "No front matter");
+
+        var inProject = ResultAssert.Success(await ListAsync(new(null, null, null, "payments", null, "migrate")));
+        var everywhere = ResultAssert.Success(await ListAsync(new(null, null, null, null, null, " migrate ")));
+        var specs = ResultAssert.Success(await ListAsync(new(null, "spec", null, "payments", null, "migrate")));
+
+        Assert.Equal(
+            ["projects/payments/plans/migrate/plan.md", "projects/payments/plans/migrate/specs/001-a.md", "projects/payments/plans/migrate/specs/002-b.md"],
+            inProject.Notes.Select(note => note.Path.Value));
+        Assert.Equal(5, everywhere.Total);
+        Assert.Equal(2, specs.Total);
+    }
+
+    [Fact]
     public async Task Lists_every_note_in_path_order()
     {
         var list = ResultAssert.Success(await ListAsync(new(null, null, null, null, null)));
@@ -62,6 +84,9 @@ public class ListNotesHandlerTests
         Assert.Contains("`type`", message, StringComparison.Ordinal);
         Assert.Contains("`limit`", message, StringComparison.Ordinal);
     }
+
+    private static string Spec(string title, string? project, string plan) =>
+        $"---\ntitle: {title}\ntype: spec\n{(project is null ? "" : $"project: {project}\n")}plan: {plan}\ncreated: 2026-12-08\n---\n\nBody\n";
 
     private static string Note(string title, string type, string tags, string? project) =>
         $"---\ntitle: {title}\ntype: {type}\ntags: {tags}\n{(project is null ? "" : $"project: {project}\n")}created: 2026-12-08\n---\n\nBody\n";

@@ -29,4 +29,11 @@ public class NoteTemplatesTests
             NoteTemplates.SectionsOf(NoteType.Adr));
         Assert.Empty(NoteTemplates.SectionsOf(NoteType.Note));
     }
+
+    [Fact]
+    public void Plans_and_specs_have_their_own_sections()
+    {
+        Assert.Equal(["Goal", "Context", "Steps", "Risks", "Specs"], NoteTemplates.SectionsOf(NoteType.Plan));
+        Assert.Equal(["Goal", "Scope", "Acceptance criteria", "Dependencies"], NoteTemplates.SectionsOf(NoteType.Spec));
+    }
 }

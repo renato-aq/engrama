@@ -9,12 +9,14 @@ public sealed class NoteMetadata
 {
     public const int MaxTitleLength = 200;
 
-    private NoteMetadata(string title, NoteType type, IReadOnlyList<string> tags, string? project, DateOnly created)
+    private NoteMetadata(
+        string title, NoteType type, IReadOnlyList<string> tags, string? project, string? plan, DateOnly created)
     {
         Title = title;
         Type = type;
         Tags = tags;
         Project = project;
+        Plan = plan;
         Created = created;
     }
 
@@ -32,6 +34,12 @@ public sealed class NoteMetadata
     /// </summary>
     public string? Project { get; }
 
+    /// <summary>
+    /// The folder name of the plan that a <see cref="NoteType.Spec"/> belongs to, in the same project. Null
+    /// for every other type (ADR-007).
+    /// </summary>
+    public string? Plan { get; }
+
     public DateOnly Created { get; }
 
     public static Result<NoteMetadata> Create(
@@ -39,10 +47,11 @@ public sealed class NoteMetadata
         string? type,
         IEnumerable<string>? tags,
         string? project,
+        string? plan,
         DateOnly created)
     {
         var problems = new List<string>();
-        var metadata = Validate(title, type, tags, project, created, problems);
+        var metadata = Validate(title, type, tags, project, plan, created, problems);
 
         return problems.Count > 0 ? Failure.Invalid(problems) : metadata;
     }
@@ -56,14 +65,18 @@ public sealed class NoteMetadata
         string? type,
         IEnumerable<string>? tags,
         string? project,
+        string? plan,
         DateOnly created,
         List<string> problems)
     {
+        var validType = ValidateType(type, problems, out var parsedType);
+
         return new NoteMetadata(
             ValidateTitle(title, problems),
-            ValidateType(type, problems),
+            parsedType,
             ValidateTags(tags, problems),
             ValidateProject(project, problems),
+            ValidatePlan(plan, validType ? parsedType : null, problems),
             created);
     }
 
@@ -88,19 +101,20 @@ public sealed class NoteMetadata
         return title;
     }
 
-    private static NoteType ValidateType(string? type, List<string> problems)
+    private static bool ValidateType(string? type, List<string> problems, out NoteType parsed)
     {
         type = type?.Trim() ?? "";
 
-        if (!NoteTypes.TryParse(type, out var parsed))
+        if (NoteTypes.TryParse(type, out parsed))
         {
-            var allowed = string.Join(", ", NoteTypes.Names.Select(name => $"`{name}`"));
-            problems.Add(type.Length == 0
-                ? $"`type` is required. Use one of: {allowed}."
-                : $"`type` has an unknown value. Use one of: {allowed}.");
+            return true;
         }
 
-        return parsed;
+        var allowed = string.Join(", ", NoteTypes.Names.Select(name => $"`{name}`"));
+        problems.Add(type.Length == 0
+            ? $"`type` is required. Use one of: {allowed}."
+            : $"`type` has an unknown value. Use one of: {allowed}.");
+        return false;
     }
 
     private static List<string> ValidateTags(IEnumerable<string>? tags, List<string> problems)
@@ -133,6 +147,41 @@ public sealed class NoteMetadata
         }
 
         return project;
+    }
+
+    // The type is null when it is not valid, and then only the value itself is checked.
+    private static string? ValidatePlan(string? plan, NoteType? type, List<string> problems)
+    {
+        plan = plan?.Trim();
+
+        if (string.IsNullOrEmpty(plan))
+        {
+            if (type == NoteType.Spec)
+            {
+                problems.Add(
+                    "`plan` is required for a note of type `spec`: the folder name of the plan it belongs to. "
+                    + "Save the plan first, as a note of type `plan`.");
+            }
+
+            return null;
+        }
+
+        if (type is { } other && other != NoteType.Spec)
+        {
+            problems.Add(other == NoteType.Plan
+                ? "`plan` is only for notes of type `spec`. A plan is named after its title. Omit `plan`."
+                : "`plan` is only for notes of type `spec`. Omit `plan`.");
+        }
+
+        if (!Slug.IsValid(plan))
+        {
+            var suggestion = Slug.From(plan);
+            problems.Add(
+                "`plan` must be the folder name of the plan: lowercase letters, digits and hyphens"
+                + (suggestion.Length > 0 ? $", such as `{suggestion}`." : "."));
+        }
+
+        return plan;
     }
 
     /// <summary>

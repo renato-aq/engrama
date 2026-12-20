@@ -68,7 +68,7 @@ public sealed class UpdateNoteHandler(INoteRepository notes)
         return new SavedNote(stored.Path, stored.Revision);
     }
 
-    // The path follows from the type and the project, and moving notes is not supported yet.
+    // The path follows from the type, the project and the plan, and moving notes is not supported yet.
     private static void CheckUnchanged(NoteMetadata previous, NoteMetadata next, List<string> problems)
     {
         if (next.Created != previous.Created)
@@ -86,6 +86,13 @@ public sealed class UpdateNoteHandler(INoteRepository notes)
             problems.Add(previous.Project is null
                 ? "`project` must stay empty, because the folder of the note depends on it."
                 : $"`project` must stay `{previous.Project}`, because the folder of the note depends on it.");
+        }
+
+        if (next.Plan != previous.Plan)
+        {
+            problems.Add(previous.Plan is null
+                ? "`plan` must stay empty, because the folder of the note depends on it."
+                : $"`plan` must stay `{previous.Plan}`, because the folder of the note depends on it.");
         }
     }
 

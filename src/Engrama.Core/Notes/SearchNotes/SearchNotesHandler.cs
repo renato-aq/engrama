@@ -3,7 +3,7 @@ using Engrama.Core.Search;
 
 namespace Engrama.Core.Notes.SearchNotes;
 
-public sealed record SearchNotesQuery(string? Query, string? Type, string? Tag, string? Project, int? Limit);
+public sealed record SearchNotesQuery(string? Query, string? Type, string? Tag, string? Project, int? Limit, string? Plan = null);
 
 /// <param name="MatchedTerms">How many distinct terms of the query the note contains.</param>
 public sealed record SearchHit(ScannedNote Note, int MatchedTerms, int Score, string Snippet);
@@ -67,11 +67,13 @@ public sealed partial class SearchNotesHandler(INoteRepository notes)
 
         var tag = string.IsNullOrWhiteSpace(query.Tag) ? null : NoteMetadata.NormalizeTag(query.Tag);
         var project = string.IsNullOrWhiteSpace(query.Project) ? null : query.Project.Trim();
+        var plan = string.IsNullOrWhiteSpace(query.Plan) ? null : query.Plan.Trim();
 
         var hits = (await NoteScanner.ScanAsync(notes, cancellationToken))
             .Where(note => type is null || note.Note?.Metadata.Type == type)
             .Where(note => tag is null || (note.Note?.Metadata.Tags.Contains(tag) ?? false))
             .Where(note => project is null || note.Note?.Metadata.Project == project)
+            .Where(note => plan is null || (note.Note is { } parsed && NoteLayout.PlanOf(note.Path, parsed.Metadata) == plan))
             .Select(note => Match(note, terms))
             .OfType<SearchHit>()
             .OrderByDescending(hit => hit.MatchedTerms)

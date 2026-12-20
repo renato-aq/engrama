@@ -1,4 +1,6 @@
 using Engrama.Core;
+using Engrama.Core.Notes.ListNotes;
+using Engrama.Core.Notes.SaveNote;
 using Xunit;
 using static Engrama.Infrastructure.Tests.Git.TemporaryRepository;
 
@@ -188,6 +190,37 @@ public class GitNoteRepositoryTests
         var paths = await repository.Notes.ListAsync(Token);
 
         Assert.Equal(["a/b/d.md", "a/c.md", "b.md"], paths.Select(path => path.Value));
+    }
+
+    [Fact]
+    public async Task Plans_and_specs_are_committed_in_nested_folders_and_listed_together()
+    {
+        await using var repository = await InitializedAsync();
+        var save = new SaveNoteHandler(repository.Notes, TimeProvider.System);
+
+        (await save.HandleAsync(new("dirf", "project", "## Overview", null, null), Token)).Value();
+        (await save.HandleAsync(new("Migração para EF Core", "plan", "## Goal", null, "dirf"), Token)).Value();
+        (await save.HandleAsync(new("001 Criar o DbContext", "spec", "## Goal", null, "dirf", "migracao-para-ef-core"), Token)).Value();
+        (await save.HandleAsync(new("000 Preparar a solução", "spec", "## Goal", null, "dirf", "migracao-para-ef-core"), Token)).Value();
+        var missing = (await save.HandleAsync(new("001 Other", "spec", "## Goal", null, null, "migracao-para-ef-core"), Token)).Failure();
+
+        var plan = (await new ListNotesHandler(repository.Notes).HandleAsync(new(null, null, null, "dirf", null, "migracao-para-ef-core"), Token)).Value();
+
+        Assert.Equal(
+            [
+                "projects/dirf/plans/migracao-para-ef-core/plan.md",
+                "projects/dirf/plans/migracao-para-ef-core/specs/000-preparar-a-solucao.md",
+                "projects/dirf/plans/migracao-para-ef-core/specs/001-criar-o-dbcontext.md",
+            ],
+            plan.Notes.Select(note => note.Path.Value));
+        Assert.Equal(
+            "Add projects/dirf/plans/migracao-para-ef-core/specs/000-preparar-a-solucao.md\n"
+            + "Add projects/dirf/plans/migracao-para-ef-core/specs/001-criar-o-dbcontext.md\n"
+            + "Add projects/dirf/plans/migracao-para-ef-core/plan.md\n"
+            + "Add projects/dirf/overview.md\n",
+            repository.Git("log", "--format=%s"));
+        Assert.Equal(FailureKind.NotFound, missing.Kind);
+        Assert.Empty(repository.Git("status", "--porcelain"));
     }
 
     private static void RejectCommits(TemporaryRepository repository)

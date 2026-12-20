@@ -12,6 +12,8 @@ public enum NoteType
     Study,
     Note,
     Project,
+    Plan,
+    Spec,
 }
 
 public static class NoteTypes
@@ -34,6 +36,8 @@ public static class NoteTypes
         NoteType.Study => "study",
         NoteType.Note => "note",
         NoteType.Project => "project",
+        NoteType.Plan => "plan",
+        NoteType.Spec => "spec",
         _ => throw new ArgumentOutOfRangeException(nameof(type), type, null),
     };
 
