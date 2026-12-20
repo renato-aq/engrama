@@ -56,6 +56,8 @@ studies/        rag-chunking-strategies.md
 | `note` | `notes/` |
 | `project` | `projects/<project>/overview.md` |
 
+Plans and specs, added later, are folders inside `plans/`: see [ADR-007](007-plans-and-specs.md).
+
 1. **File names are slugs:** lowercase ASCII letters, digits and hyphens, without accents, up to 80 characters plus `.md`. "Restoring a PostgreSQL backup" becomes `runbooks/restoring-a-postgresql-backup.md`.
 2. **A repeated title improves the existing note.** See [Repeated titles](#repeated-titles).
 3. **A project is created by its overview.** Saving a note of type `project` creates `projects/<project>/overview.md`, where `<project>` is the slug of the title. It describes what the project is, the user's role, the stack, links and current status.
