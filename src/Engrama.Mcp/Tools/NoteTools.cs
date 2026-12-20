@@ -38,7 +38,7 @@ internal sealed class NoteTools(ToolResults results)
         string[]? tags = null,
         [Description("The folder name of an existing project, for notes that only make sense in that project. Omit it for knowledge that is useful in any project.")]
         string? project = null,
-        [Description("Only for type spec, and then required: the folder name of an existing plan in the same project, as in the path returned when the plan was saved, such as migrate-to-ef-core for plans/migrate-to-ef-core/plan.md.")]
+        [Description("Only for type spec, and then required: the folder name of an existing plan in the same project, or without a project when project is omitted. It is in the path returned when the plan was saved, such as migrate-to-ef-core for plans/migrate-to-ef-core/plan.md or projects/dirf/plans/migrate-to-ef-core/plan.md.")]
         string? plan = null,
         CancellationToken cancellationToken = default)
     {
