@@ -39,6 +39,39 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
     {
         Assert.Contains("- adr: Status, Context, Decision", _client.ServerInstructions, StringComparison.Ordinal);
         Assert.Contains("- note: free-form", _client.ServerInstructions, StringComparison.Ordinal);
+        Assert.Contains("- plan: Goal, Context, Steps, Risks, Specs", _client.ServerInstructions, StringComparison.Ordinal);
+        Assert.Contains("- spec: Goal, Scope, Acceptance criteria, Dependencies", _client.ServerInstructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_tool_explains_plans_and_specs()
+    {
+        var tools = await _client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var tool = Assert.Single(tools, tool => tool.Name == "save_note");
+        var schema = tool.JsonSchema.GetRawText();
+
+        Assert.Contains("\"plan\"", schema, StringComparison.Ordinal);
+        Assert.Contains("plan, spec", schema, StringComparison.Ordinal);
+        Assert.Contains("001 Create the DbContext", tool.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Saves_a_plan_and_its_specs()
+    {
+        await SaveAsync(new() { ["title"] = "dirf", ["type"] = "project", ["body"] = "## Overview" });
+
+        var plan = await SaveAsync(new() { ["title"] = "Migração para EF Core", ["type"] = "plan", ["body"] = "## Goal", ["project"] = "dirf" });
+        var spec = await SaveAsync(new() { ["title"] = "001 Criar o DbContext", ["type"] = "spec", ["body"] = "## Goal", ["project"] = "dirf", ["plan"] = "migracao-para-ef-core" });
+        var missing = await SaveAsync(new() { ["title"] = "002 Other", ["type"] = "spec", ["body"] = "## Goal", ["project"] = "dirf", ["plan"] = "nope" });
+        var withoutPlan = await SaveAsync(new() { ["title"] = "002 Other", ["type"] = "spec", ["body"] = "## Goal", ["project"] = "dirf" });
+
+        Assert.Contains("`projects/dirf/plans/migracao-para-ef-core/plan.md`", Text(plan), StringComparison.Ordinal);
+        Assert.Contains("`projects/dirf/plans/migracao-para-ef-core/specs/001-criar-o-dbcontext.md`", Text(spec), StringComparison.Ordinal);
+        Assert.Contains("plan: migracao-para-ef-core\n", File.ReadAllText(Path.Combine(_factory.NotesPath, "projects/dirf/plans/migracao-para-ef-core/specs/001-criar-o-dbcontext.md")), StringComparison.Ordinal);
+        Assert.True(missing.IsError);
+        Assert.Contains("The existing plans of the project `dirf` are: `migracao-para-ef-core`.", Text(missing), StringComparison.Ordinal);
+        Assert.True(withoutPlan.IsError);
+        Assert.Contains("`plan` is required", Text(withoutPlan), StringComparison.Ordinal);
     }
 
     [Fact]

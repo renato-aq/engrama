@@ -21,12 +21,16 @@ internal sealed class NoteTools(ToolResults results)
         Creates a note in the user's knowledge base and commits it to Git. The note goes to the folder of its
         type, inside the folder of its project when it has one. Fails without saving when a note with the same
         title already exists: then read it, merge, and call update_note.
+        For a plan of work made of several specs, save the plan first as a note of type plan, then each spec
+        as its own note of type spec, with plan set to the folder name of the plan and the same project. Start
+        the title of each spec with a number, such as "001 Create the DbContext", so that the specs sort in
+        order. Never put several specs in one note.
         """)]
     public Task<CallToolResult> SaveNoteAsync(
         SaveNoteHandler handler,
         [Description("A short, specific title. It names the file, so recurring notes need the date in it.")]
         string title,
-        [Description("One of: adr, runbook, incident, snippet, meeting, study, note, project. A project note creates a project named after its title.")]
+        [Description("One of: adr, runbook, incident, snippet, meeting, study, note, project, plan, spec. A project note creates a project named after its title. A plan note creates a plan named after its title, and a spec note belongs to a plan.")]
         string type,
         [Description("The content in Markdown, without front matter or a top-level title. Follow the suggested sections of the type.")]
         string body,
@@ -34,11 +38,13 @@ internal sealed class NoteTools(ToolResults results)
         string[]? tags = null,
         [Description("The folder name of an existing project, for notes that only make sense in that project. Omit it for knowledge that is useful in any project.")]
         string? project = null,
+        [Description("Only for type spec, and then required: the folder name of an existing plan in the same project, as in the path returned when the plan was saved, such as migrate-to-ef-core for plans/migrate-to-ef-core/plan.md.")]
+        string? plan = null,
         CancellationToken cancellationToken = default)
     {
         return results.RunAsync(
             "save_note",
-            () => handler.HandleAsync(new SaveNoteCommand(title, type, body, tags, project), cancellationToken),
+            () => handler.HandleAsync(new SaveNoteCommand(title, type, body, tags, project, plan), cancellationToken),
             saved => $"Saved the note at `{saved.Path}`. Revision: `{saved.Revision}`.");
     }
 
@@ -71,7 +77,7 @@ internal sealed class NoteTools(ToolResults results)
         UpdateNoteHandler handler,
         [Description("The path of the note, as returned by read_note.")]
         string path,
-        [Description("The complete new text, front matter included. Keep the path, type, project and created date. The title and tags may change.")]
+        [Description("The complete new text, front matter included. Keep the path, type, project, plan and created date. The title and tags may change.")]
         string content,
         [Description("The revision returned by read_note.")]
         string revision,
@@ -93,19 +99,21 @@ internal sealed class NoteTools(ToolResults results)
         ListNotesHandler handler,
         [Description("Only notes inside this folder, such as runbooks or projects/payments-gateway.")]
         string? folder = null,
-        [Description("Only notes of this type: adr, runbook, incident, snippet, meeting, study, note or project.")]
+        [Description("Only notes of this type: adr, runbook, incident, snippet, meeting, study, note, project, plan or spec.")]
         string? type = null,
         [Description("Only notes with this tag.")]
         string? tag = null,
         [Description("Only notes of this project, by folder name.")]
         string? project = null,
+        [Description("Only the plan with this folder name and its specs. Combine it with project to choose the plan of one project.")]
+        string? plan = null,
         [Description("The maximum number of notes to return, from 1 to 500. The default is 100.")]
         int? limit = null,
         CancellationToken cancellationToken = default)
     {
         return results.RunAsync(
             "list_notes",
-            () => handler.HandleAsync(new ListNotesQuery(folder, type, tag, project, limit), cancellationToken),
+            () => handler.HandleAsync(new ListNotesQuery(folder, type, tag, project, limit, plan), cancellationToken),
             Describe);
     }
 
@@ -120,19 +128,21 @@ internal sealed class NoteTools(ToolResults results)
         SearchNotesHandler handler,
         [Description("Words to look for, such as \"certificate rotation kubernetes\".")]
         string query,
-        [Description("Only notes of this type: adr, runbook, incident, snippet, meeting, study, note or project.")]
+        [Description("Only notes of this type: adr, runbook, incident, snippet, meeting, study, note, project, plan or spec.")]
         string? type = null,
         [Description("Only notes with this tag.")]
         string? tag = null,
         [Description("Only notes of this project, by folder name.")]
         string? project = null,
+        [Description("Only the plan with this folder name and its specs. Combine it with project to choose the plan of one project.")]
+        string? plan = null,
         [Description("The maximum number of notes to return, from 1 to 50. The default is 10.")]
         int? limit = null,
         CancellationToken cancellationToken = default)
     {
         return results.RunAsync(
             "search_notes",
-            () => handler.HandleAsync(new SearchNotesQuery(query, type, tag, project, limit), cancellationToken),
+            () => handler.HandleAsync(new SearchNotesQuery(query, type, tag, project, limit, plan), cancellationToken),
             Describe);
     }
 

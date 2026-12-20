@@ -31,6 +31,22 @@ public sealed class SearchNotesToolTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Filters_by_plan_and_project()
+    {
+        await CallAsync("save_note", new() { ["title"] = "dirf", ["type"] = "project", ["body"] = "## Overview" });
+        await CallAsync("save_note", new() { ["title"] = "Migrate", ["type"] = "plan", ["body"] = "Move to EF Core.", ["project"] = "dirf" });
+        await CallAsync("save_note", new() { ["title"] = "001 DbContext", ["type"] = "spec", ["body"] = "Create the EF Core context.", ["project"] = "dirf", ["plan"] = "migrate" });
+        await CallAsync("save_note", new() { ["title"] = "Migrate", ["type"] = "plan", ["body"] = "Move notes to EF Core." });
+
+        var text = Text(await CallAsync("search_notes", new() { ["query"] = "ef core", ["plan"] = "migrate", ["project"] = "dirf" }));
+
+        Assert.StartsWith("2 notes match.", text, StringComparison.Ordinal);
+        Assert.Contains("projects/dirf/plans/migrate/plan.md", text, StringComparison.Ordinal);
+        Assert.Contains("projects/dirf/plans/migrate/specs/001-dbcontext.md", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(". plans/migrate/plan.md", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Suggests_what_to_do_when_nothing_matches()
     {
         Assert.StartsWith("No notes match.", Text(await CallAsync("search_notes", new() { ["query"] = "anything" })), StringComparison.Ordinal);

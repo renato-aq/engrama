@@ -34,6 +34,21 @@ public sealed class ListNotesToolTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Filters_by_plan()
+    {
+        await CallAsync("save_note", new() { ["title"] = "Learn RAG", ["type"] = "plan", ["body"] = "## Goal" });
+        await CallAsync("save_note", new() { ["title"] = "001 Chunking", ["type"] = "spec", ["body"] = "## Goal", ["plan"] = "learn-rag" });
+        await CallAsync("save_note", new() { ["title"] = "Other", ["type"] = "plan", ["body"] = "## Goal" });
+
+        var text = Text(await CallAsync("list_notes", new() { ["plan"] = "learn-rag" }));
+
+        Assert.Equal(
+            $"2 notes match.\n\n- plans/learn-rag/plan.md | Learn RAG | plan | {DateTime.Now:yyyy-MM-dd}\n"
+            + $"- plans/learn-rag/specs/001-chunking.md | 001 Chunking | spec | {DateTime.Now:yyyy-MM-dd}",
+            text);
+    }
+
+    [Fact]
     public async Task Says_when_nothing_matches()
     {
         Assert.Equal("No notes match.", Text(await CallAsync("list_notes", [])));
