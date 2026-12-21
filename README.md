@@ -170,7 +170,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 ### Phase 1.5 — Organization
 *Learn: information architecture for notes, links and backlinks.*
 - [x] Plan and spec notes, with specs stored inside their plan (ADR-007)
-- [ ] Server instructions that say when to use each note type
+- [x] Server instructions that say when to use each note type
 - [ ] Links between notes by title (`[[Note title]]`), with warnings for broken links
 - [ ] Backlinks in `read_note`
 - [ ] Related notes suggested when saving
