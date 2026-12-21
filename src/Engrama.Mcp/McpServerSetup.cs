@@ -14,10 +14,17 @@ namespace Engrama.Mcp;
 
 internal static class McpServerSetup
 {
+    /// <summary>
+    /// Where the notes are when <c>Engrama:Notes:Path</c> is not set. The user's data lives outside the source
+    /// code (ADR-001). This is the only copy of the default: the AppHost passes the path only when it is set.
+    /// </summary>
+    public const string DefaultNotesPath = "~/engrama-notes";
+
     public static IServiceCollection AddEngramaMcpServer(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddSingleton(TimeProvider.System);
-        services.AddSingleton(NoteRepositoryOptionsFrom(configuration));
+        services.AddSingleton(
+            NoteRepositoryOptionsFrom(configuration, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
         services.AddSingleton<GitNoteRepository>();
         services.AddSingleton<INoteRepository>(provider => provider.GetRequiredService<GitNoteRepository>());
         services.AddHostedService<NoteRepositoryInitializer>();
@@ -46,21 +53,20 @@ internal static class McpServerSetup
         return services;
     }
 
-    private static NoteRepositoryOptions NoteRepositoryOptionsFrom(IConfiguration configuration)
+    /// <param name="home">The user's home folder, which replaces a leading <c>~</c>.</param>
+    internal static NoteRepositoryOptions NoteRepositoryOptionsFrom(IConfiguration configuration, string home)
     {
         var section = configuration.GetSection("Engrama:Notes");
         var path = section["Path"];
 
         if (string.IsNullOrWhiteSpace(path))
         {
-            throw new InvalidOperationException(
-                "Set Engrama:Notes:Path to the folder of the notes repository, for example with the environment "
-                + "variable Engrama__Notes__Path.");
+            path = DefaultNotesPath;
         }
 
         if (path == "~" || path.StartsWith("~/", StringComparison.Ordinal))
         {
-            path = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + path[1..];
+            path = home + path[1..];
         }
 
         var defaults = new NoteRepositoryOptions { Path = path };
