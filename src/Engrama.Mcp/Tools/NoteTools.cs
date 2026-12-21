@@ -32,7 +32,7 @@ internal sealed class NoteTools(ToolResults results)
         string title,
         [Description("One of: adr, runbook, incident, snippet, meeting, study, reference, note, project, plan, spec. Choose it with the server instructions, which say when to use each type; note is the last resort, only when no other type fits. A project note creates a project named after its title. A plan note creates a plan named after its title, and a spec note belongs to a plan.")]
         string type,
-        [Description("The content in Markdown, without front matter or a top-level title. Follow the suggested sections of the type.")]
+        [Description("The content in Markdown, without front matter or a top-level title. Follow the suggested sections of the type. Link the notes it mentions with [[Note title]]: Engrama stores each link by path, as [[path|Note title]].")]
         string body,
         [Description("Lowercase keywords, such as kubernetes or security.")]
         string[]? tags = null,
@@ -45,7 +45,7 @@ internal sealed class NoteTools(ToolResults results)
         return results.RunAsync(
             "save_note",
             () => handler.HandleAsync(new SaveNoteCommand(title, type, body, tags, project, plan), cancellationToken),
-            saved => $"Saved the note at `{saved.Path}`. Revision: `{saved.Revision}`.");
+            saved => Describe($"Saved the note at `{saved.Path}`. Revision: `{saved.Revision}`.", saved));
     }
 
     [McpServerTool(Name = "read_note", Title = "Read a note", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -77,7 +77,7 @@ internal sealed class NoteTools(ToolResults results)
         UpdateNoteHandler handler,
         [Description("The path of the note, as returned by read_note.")]
         string path,
-        [Description("The complete new text, front matter included. Keep the path, type, project, plan and created date. The title and tags may change.")]
+        [Description("The complete new text, front matter included. Keep the path, type, project, plan and created date. The title and tags may change. Keep stored links such as [[path|Note title]] as they are; new links may be written by title.")]
         string content,
         [Description("The revision returned by read_note.")]
         string revision,
@@ -86,7 +86,7 @@ internal sealed class NoteTools(ToolResults results)
         return results.RunAsync(
             "update_note",
             () => handler.HandleAsync(new UpdateNoteCommand(path, content, revision), cancellationToken),
-            saved => $"Updated the note at `{saved.Path}`. Revision: `{saved.Revision}`.");
+            saved => Describe($"Updated the note at `{saved.Path}`. Revision: `{saved.Revision}`.", saved));
     }
 
     [McpServerTool(Name = "list_notes", Title = "List notes", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -168,6 +168,51 @@ internal sealed class NoteTools(ToolResults results)
         }
 
         return text.ToString().TrimEnd();
+    }
+
+    // Only what there is to say (ADR-008, rule 14): the result of a note without links is one line.
+    private static string Describe(string summary, SavedNote saved)
+    {
+        var text = new StringBuilder(summary);
+        var links = saved.Links;
+
+        if (links.Rewritten.Count > 0)
+        {
+            text.Append("\n\nLinks stored by path, so the saved text differs from what you sent:");
+            foreach (var link in links.Rewritten)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"\n- {link.Written} is stored as {link.Stored}");
+            }
+        }
+
+        if (links.Unresolved.Count > 0)
+        {
+            text.Append("\n\nUnresolved links, kept as written. Create the missing note, or correct the title or path, then write this note again:");
+            foreach (var link in links.Unresolved)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"\n- {link}");
+            }
+        }
+
+        if (links.Ambiguous.Count > 0)
+        {
+            text.Append("\n\nAmbiguous links, kept as written because several notes have that title. Write each one by path instead, choosing one of:");
+            foreach (var link in links.Ambiguous)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"\n- {link.Written}: {string.Join(" or ", link.Choices)}");
+            }
+        }
+
+        if (saved.Waiting.Count > 0)
+        {
+            text.Append("\n\nNotes with links that were waiting for this note. Write each one again with read_note and update_note to resolve them:");
+            foreach (var path in saved.Waiting)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"\n- {path}");
+            }
+        }
+
+        return text.ToString();
     }
 
     private static string Describe(NoteList list)
