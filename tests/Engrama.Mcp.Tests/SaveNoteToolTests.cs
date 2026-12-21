@@ -155,7 +155,9 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
     [Fact]
     public async Task Exceptions_reach_the_assistant_as_a_generic_message()
     {
-        await using var failing = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(
+        // A folder of its own: the server of this class already holds the folder of _factory (ADR-009).
+        await using var other = new EngramaFactory();
+        await using var failing = other.WithWebHostBuilder(builder => builder.ConfigureTestServices(
             services => services.AddSingleton<INoteRepository, FailingNoteRepository>()));
         await using var client = await EngramaFactory.ConnectAsync(failing);
 

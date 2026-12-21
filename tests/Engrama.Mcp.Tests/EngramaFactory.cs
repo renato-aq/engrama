@@ -16,6 +16,11 @@ public sealed class EngramaFactory : WebApplicationFactory<Program>
 {
     public static readonly Uri Endpoint = new("http://localhost/mcp");
 
+    /// <summary>
+    /// More configuration, such as the name of the knowledge base. The path is always <see cref="NotesPath"/>.
+    /// </summary>
+    public IReadOnlyDictionary<string, string?> Settings { get; init; } = new Dictionary<string, string?>();
+
     public string NotesPath { get; } = Path.Combine(Path.GetTempPath(), "engrama-tests", Guid.NewGuid().ToString("N"));
 
     public Task<McpClient> ConnectAsync() => ConnectAsync(this);
@@ -48,6 +53,11 @@ public sealed class EngramaFactory : WebApplicationFactory<Program>
     // added with ConfigureAppConfiguration apply. It wins over an exported Engrama__Notes__Path.
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        foreach (var (key, value) in Settings)
+        {
+            builder.UseSetting(key, value);
+        }
+
         builder.UseSetting("Engrama:Notes:Path", NotesPath);
     }
 
