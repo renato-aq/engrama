@@ -114,7 +114,7 @@ Every note is a Markdown file with front matter that drives filtering and rankin
 ```markdown
 ---
 title: Rotating mTLS certificates without downtime
-type: runbook        # adr | runbook | incident | snippet | meeting | study | note | project | plan | spec
+type: runbook        # adr | runbook | incident | snippet | meeting | study | reference | note | project | plan | spec
 tags: [kubernetes, security, certificates]
 project: payments-gateway
 created: 2026-12-02
@@ -131,6 +131,7 @@ projects/
   payments-gateway/
     overview.md
     runbooks/   rotating-mtls-certificates.md
+    references/ authentication-flow.md
     plans/
       migrate-to-ef-core/
         plan.md
@@ -139,7 +140,7 @@ plans/          learn-rag/plan.md
 runbooks/       restoring-a-postgresql-backup.md
 ```
 
-Built-in templates cover **project overviews**, **ADRs**, **runbooks**, **incident post-mortems**, **snippets**, **meeting notes**, **study notes**, **plans** and **specs**.
+Built-in templates cover **project overviews**, **ADRs**, **runbooks**, **incident post-mortems**, **snippets**, **meeting notes**, **study notes**, **references**, **plans** and **specs**.
 
 ## Roadmap
 
@@ -171,6 +172,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 *Learn: information architecture for notes, links and backlinks.*
 - [x] Plan and spec notes, with specs stored inside their plan (ADR-007)
 - [x] Server instructions that say when to use each note type
+- [x] A `reference` note type for how a system, domain or API works
 - [ ] Links between notes by title (`[[Note title]]`), with warnings for broken links
 - [ ] Backlinks in `read_note`
 - [ ] Related notes suggested when saving
