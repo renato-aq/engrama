@@ -22,15 +22,10 @@ public sealed partial class SearchNotesHandler(INoteRepository notes)
     public const int MaxTerms = 20;
     public const int SnippetLength = 200;
 
-    private const int TitleWeight = 10;
-    private const int TagWeight = 6;
-    private const int PathWeight = 3;
-    private const int MaxBodyOccurrences = 5;
-
     public async Task<Result<SearchResults>> HandleAsync(SearchNotesQuery query, CancellationToken cancellationToken)
     {
         var problems = new List<string>();
-        var terms = Terms(query.Query);
+        var terms = Keywords.Terms(query.Query);
 
         if (terms.Count == 0)
         {
@@ -84,87 +79,13 @@ public sealed partial class SearchNotesHandler(INoteRepository notes)
         return new SearchResults([.. hits.Take(limit)], hits.Count, terms.Count);
     }
 
-    private static List<string> Terms(string? query) =>
-        [.. WordPattern().Matches(TextFolding.Fold(query ?? ""))
-            .Select(match => match.Value)
-            .Where(term => term.Length >= 2)
-            .Distinct(StringComparer.Ordinal)];
-
     private static SearchHit? Match(ScannedNote note, List<string> terms)
     {
-        var title = TextFolding.Fold(note.Title);
-        var tags = TextFolding.Fold(string.Join(' ', note.Note?.Metadata.Tags ?? []));
-        var path = TextFolding.Fold(note.Path.Value);
         var body = note.Note?.Body ?? note.Stored.Content;
-        var foldedBody = TextFolding.Fold(body);
 
-        var matched = 0;
-        var score = 0;
-        var firstPosition = -1;
-
-        foreach (var term in terms)
-        {
-            var termScore = 0;
-            if (IndexOfWord(title, term, 0) >= 0)
-            {
-                termScore += TitleWeight;
-            }
-
-            if (IndexOfWord(tags, term, 0) >= 0)
-            {
-                termScore += TagWeight;
-            }
-
-            if (IndexOfWord(path, term, 0) >= 0)
-            {
-                termScore += PathWeight;
-            }
-
-            var position = IndexOfWord(foldedBody, term, 0);
-            if (position >= 0)
-            {
-                termScore += Occurrences(foldedBody, term, position);
-                if (firstPosition < 0 || position < firstPosition)
-                {
-                    firstPosition = position;
-                }
-            }
-
-            if (termScore > 0)
-            {
-                matched++;
-                score += termScore;
-            }
-        }
-
-        return matched == 0 ? null : new SearchHit(note, matched, score, Snippet(body, firstPosition));
-    }
-
-    private static int Occurrences(string text, string term, int first)
-    {
-        var count = 0;
-        for (var position = first; position >= 0 && count < MaxBodyOccurrences; position = IndexOfWord(text, term, position + term.Length))
-        {
-            count++;
-        }
-
-        return count;
-    }
-
-    // Terms match the start of words, so "cert" finds "cert-manager" but "new" does not find "renew".
-    private static int IndexOfWord(string text, string term, int start)
-    {
-        for (var position = text.IndexOf(term, start, StringComparison.Ordinal);
-            position >= 0;
-            position = text.IndexOf(term, position + 1, StringComparison.Ordinal))
-        {
-            if (position == 0 || !char.IsLetterOrDigit(text[position - 1]))
-            {
-                return position;
-            }
-        }
-
-        return -1;
+        return Keywords.Match(note, terms, body) is { } match
+            ? new SearchHit(note, match.MatchedTerms, match.Score, Snippet(body, match.FirstBodyPosition))
+            : null;
     }
 
     // Around the first match in the body, or the start of the body when only the title or tags matched.
@@ -176,9 +97,6 @@ public sealed partial class SearchNotesHandler(INoteRepository notes)
 
         return (start > 0 ? "…" : "") + snippet + (start + length < body.Length ? "…" : "");
     }
-
-    [GeneratedRegex(@"[\p{L}\p{N}]+")]
-    private static partial Regex WordPattern();
 
     [GeneratedRegex(@"\s+")]
     private static partial Regex WhitespacePattern();
