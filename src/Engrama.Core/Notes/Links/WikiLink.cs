@@ -29,6 +29,22 @@ public sealed partial record WikiLink(
     public string Separator => EscapedPipe || InTable ? "\\|" : "|";
 
     /// <summary>
+    /// The target before its first <c>#</c>, with <c>.md</c> added when missing, as a path; null when that is not
+    /// a valid path (rule 5). Whether a note is there is up to the caller.
+    /// </summary>
+    public NotePath? TargetPath
+    {
+        get
+        {
+            var hash = Target.IndexOf('#', StringComparison.Ordinal);
+            var name = hash < 0 ? Target : Target[..hash].TrimEnd();
+            var text = name.EndsWith(NotePath.Extension, StringComparison.Ordinal) ? name : name + NotePath.Extension;
+
+            return NotePath.Parse(text).TryGetValue(out var path, out _) ? path : null;
+        }
+    }
+
+    /// <summary>
     /// The links of a body, in order (rules 1 to 4). A link is on one line. Not links: text inside fenced code
     /// blocks and inline code spans, a link escaped with <c>\</c>, a link followed by <c>(</c>, which is the
     /// text of a Markdown link, and an embed of a file that is not a note, such as <c>![[diagram.png]]</c>.

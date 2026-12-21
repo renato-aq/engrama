@@ -17,12 +17,22 @@ internal sealed class InMemoryNoteRepository : INoteRepository
         _notes[path] = StoredNote.Of(notePath, content);
     }
 
-    public Task<IReadOnlyList<NotePath>> ListAsync(CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<NotePath>>([.. _notes.Values.Select(note => note.Path)]);
+    public int Lists { get; private set; }
 
-    public Task<Result<StoredNote>> ReadAsync(NotePath path, CancellationToken cancellationToken) =>
-        Task.FromResult<Result<StoredNote>>(
+    public int Reads { get; private set; }
+
+    public Task<IReadOnlyList<NotePath>> ListAsync(CancellationToken cancellationToken)
+    {
+        Lists++;
+        return Task.FromResult<IReadOnlyList<NotePath>>([.. _notes.Values.Select(note => note.Path)]);
+    }
+
+    public Task<Result<StoredNote>> ReadAsync(NotePath path, CancellationToken cancellationToken)
+    {
+        Reads++;
+        return Task.FromResult<Result<StoredNote>>(
             _notes.TryGetValue(path.Value, out var note) ? note : new Failure(FailureKind.NotFound, "Not found."));
+    }
 
     public Task<Result<StoredNote>> CreateAsync(
         NotePath path, string content, string title, CancellationToken cancellationToken)
