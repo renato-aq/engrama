@@ -11,22 +11,28 @@ namespace Engrama.Infrastructure.Tests.Git;
 /// </summary>
 internal sealed class TemporaryRepository : IAsyncDisposable
 {
-    public TemporaryRepository()
+    public TemporaryRepository(string? baseName = null)
     {
         Root = Path.Combine(Path.GetTempPath(), "engrama-tests", Guid.NewGuid().ToString("N"));
-        Notes = new GitNoteRepository(new NoteRepositoryOptions { Path = Root });
+        Notes = Open(baseName);
     }
 
     public string Root { get; }
 
     public GitNoteRepository Notes { get; }
 
-    public static async Task<TemporaryRepository> InitializedAsync()
+    public static async Task<TemporaryRepository> InitializedAsync(string? baseName = null)
     {
-        var repository = new TemporaryRepository();
+        var repository = new TemporaryRepository(baseName);
         await repository.Notes.InitializeAsync(TestContext.Current.CancellationToken);
         return repository;
     }
+
+    /// <summary>
+    /// Another repository instance on the same folder, as a second server would have. The caller disposes it.
+    /// </summary>
+    public GitNoteRepository Open(string? baseName = null, bool canRecordBaseName = true) =>
+        new(new NoteRepositoryOptions { Path = Root, BaseName = baseName, CanRecordBaseName = canRecordBaseName });
 
     public static NotePath PathOf(string path)
     {
