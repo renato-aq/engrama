@@ -76,6 +76,10 @@ The other forces at play:
 15. **Saving a note reports the notes that were waiting for it.** A note was waiting when one of its links, resolved with that note's own project, now points to the note just saved and is not yet in its stored form. The result lists such notes. The assistant can write them again with `read_note` and `update_note`, which resolves the links. This is what makes "save the plan, then its specs" end with working links. `update_note` reports waiting notes too, but only when the key of the title changes; with the same title it would repeat the same list on every update.
 16. **No link index yet.** Titles and pending links are found by scanning the files once per write, as `list_notes` and `search_notes` do (ADR-004). The index of Phase 2 can take over.
 
+### Backlinks
+
+`read_note` also lists the notes that link to the note read, by path and title, in path order, at most 50 with the total beyond that. A backlink is a link whose target, without its heading and with `.md` added when missing, is the path of the note read: a comparison of paths, with no title resolved. A heading or an embed of the note still counts. The note itself, links still written by title (which `save_note` reports as waiting, rule 15), and whatever the extraction skips do not count. The list comes in the header of the result, before the blank line after which the note's text starts, so that it is never passed back to `update_note`.
+
 ### Renames and moves
 
 - **Changing the title of a note does not break links to it,** because they hold its path. Their shown text keeps the old title until the linking note is edited. Engrama does not refresh it.
@@ -164,7 +168,6 @@ An `id:` field on every note, with links such as `[[n-7f3a2c]]`.
 
 ### Follow-up work
 
-- Backlinks in `read_note`.
 - Related notes suggested when saving.
 - Rewrite links in `move_note` and report broken links in `delete_note` (Phase 2).
 - Move link resolution to the index (Phase 2).
