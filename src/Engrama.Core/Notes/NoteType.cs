@@ -57,7 +57,7 @@ public static class NoteTypes
     public static NoteTypeGuidance GuidanceOf(NoteType type) => type switch
     {
         NoteType.Adr => new(
-            "A decision already taken about architecture or technology, with the options rejected and why. Work still to do is a plan.",
+            "A decision about architecture or technology, proposed or taken, with the options rejected and why. The work to carry it out is a plan.",
             "Use PostgreSQL for the payments ledger"),
         NoteType.Runbook => new(
             "Steps to repeat whenever a task or alert comes up, with commands and checks. One failure that happened is an incident; one piece of code to reuse is a snippet.",
@@ -81,7 +81,7 @@ public static class NoteTypes
             "The overview of a project, one per project: what it is, the user's role, stack, links and status. Saving it creates the project.",
             "Payments Gateway"),
         NoteType.Plan => new(
-            "Work still to do, in several steps: goal, context, steps, risks and the list of its specs. Save it before its specs.",
+            "Work still to do, in several steps: goal, context, steps, risks and the list of its specs. Save it before its specs. The decision behind the work is an adr.",
             "Migrate to EF Core"),
         NoteType.Spec => new(
             "One step of a plan, small enough to implement and review alone, with acceptance criteria. It needs the plan field, and its title starts with its number.",
