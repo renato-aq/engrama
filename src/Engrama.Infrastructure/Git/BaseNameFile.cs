@@ -26,12 +26,16 @@ public static class BaseNameFile
             throw Malformed(file, "is a symbolic link");
         }
 
-        if (!info.Exists)
-        {
-            return null;
-        }
+        return info.Exists ? Parse(File.ReadAllText(file), file) : null;
+    }
 
-        var lines = File.ReadAllLines(file)
+    /// <summary>
+    /// The name in the content of the file. Throws when it is not one valid name.
+    /// </summary>
+    /// <param name="source">Where the content comes from, for the message.</param>
+    public static string Parse(string content, string source)
+    {
+        var lines = content.Split('\n')
             .Select(line => line.Trim())
             .Where(line => line.Length > 0 && !line.StartsWith('#'))
             .ToList();
@@ -45,12 +49,13 @@ public static class BaseNameFile
             }
         }
 
-        throw Malformed(file, "does not hold exactly one line `base: <name>`, with a name made of lowercase letters, digits and hyphens");
+        throw Malformed(source, "does not hold exactly one line `base: <name>`, with a name made of lowercase letters, digits and hyphens");
     }
 
     public static string Content(string name) =>
         $"# The knowledge base of this repository (ADR-009). Engrama checks it at startup.\n{Field} {name}\n";
 
-    private static InvalidOperationException Malformed(string file, string problem) =>
-        new($"{file} {problem}. It was changed by hand: restore it with `git checkout -- {FileName}`, or fix it.");
+    private static InvalidOperationException Malformed(string source, string problem) =>
+        new($"{source} {problem}. It was changed by hand: fix it, restore it with `git checkout HEAD -- {FileName}` "
+            + "if it is committed, or delete it so that a named server records the name again.");
 }

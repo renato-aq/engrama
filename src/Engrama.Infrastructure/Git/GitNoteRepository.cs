@@ -36,6 +36,12 @@ public sealed class GitNoteRepository : INoteRepository, IDisposable
     {
         if (!Directory.Exists(_root) || !Directory.EnumerateFileSystemEntries(_root).Any())
         {
+            // Before anything is created: a new folder has no recorded name, so it would be refused later.
+            if (_options.BaseName is { } name && !_options.CanRecordBaseName)
+            {
+                throw CannotRecord(name);
+            }
+
             Directory.CreateDirectory(_root);
             await _git.RunAsync(["init", "--quiet"], cancellationToken: cancellationToken);
         }
@@ -44,8 +50,10 @@ public sealed class GitNoteRepository : INoteRepository, IDisposable
             await CheckRootAsync(cancellationToken);
         }
 
+        // Refusing a name changes nothing, not even the lock file. The name is recorded only under the lock.
+        await CheckBaseNameAsync(record: false, cancellationToken);
         await LockAsync(cancellationToken);
-        await CheckBaseNameAsync(cancellationToken);
+        await CheckBaseNameAsync(record: true, cancellationToken);
     }
 
     public Task<IReadOnlyList<NotePath>> ListAsync(CancellationToken cancellationToken)
@@ -221,16 +229,18 @@ public sealed class GitNoteRepository : INoteRepository, IDisposable
         {
             _lock = new FileStream(Path.Combine(gitFolder, LockFile), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         }
-        catch (IOException exception)
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            // A full disk or a missing permission also land here, so the cause is part of the message.
             throw new InvalidOperationException(
-                $"The notes folder {_root} is already used by another Engrama server. Stop that server, or give "
-                + "this one its own folder with Engrama:Notes:Path.",
+                $"Could not lock the notes folder {_root}: {exception.Message} Most often it is already used by "
+                + "another Engrama server: stop that server, or give this one its own folder with Engrama:Notes:Path.",
                 exception);
         }
     }
 
-    private async Task CheckBaseNameAsync(CancellationToken cancellationToken)
+    /// <param name="record">False to only refuse a name that does not fit, without changing anything.</param>
+    private async Task CheckBaseNameAsync(bool record, CancellationToken cancellationToken)
     {
         var name = _options.BaseName;
         if (name is null)
@@ -239,45 +249,108 @@ public sealed class GitNoteRepository : INoteRepository, IDisposable
         }
 
         var recorded = BaseNameFile.Read(_root);
-        if (recorded == name)
+        var committed = await CommittedBaseNameAsync(cancellationToken);
+
+        // An uncommitted deletion: the history still records the base, so the file comes back from it.
+        if (recorded is null && committed is not null)
+        {
+            if (committed != name)
+            {
+                throw Mismatch(committed, name);
+            }
+
+            if (!record)
+            {
+                return;
+            }
+
+            await _git.RunAsync(["checkout", "HEAD", "--", BaseNameFile.FileName], cancellationToken: CancellationToken.None);
+            return;
+        }
+
+        if (recorded is not null && recorded != name)
+        {
+            throw Mismatch(recorded, name);
+        }
+
+        if (recorded is null && !_options.CanRecordBaseName)
+        {
+            throw CannotRecord(name);
+        }
+
+        if (!record)
         {
             return;
         }
 
-        if (recorded is not null)
-        {
-            throw new InvalidOperationException(
-                $"The notes folder {_root} belongs to the knowledge base `{recorded}`, but this server is the "
-                + $"`{name}` base. Check Engrama:Notes:Path and Engrama:Notes:Name. If the base was renamed, "
-                + $"change {BaseNameFile.FileName} in that folder.");
-        }
-
-        if (!_options.CanRecordBaseName)
-        {
-            throw new InvalidOperationException(
-                $"The `{name}` knowledge base has no folder recorded yet, and Engrama:Notes:Path is not set, so "
-                + $"it would claim the default folder {_root}. Set Engrama:Notes:Path to the folder of this base, "
-                + "even when it is the default one.");
-        }
-
         var file = Path.Combine(_root, BaseNameFile.FileName);
-        await File.WriteAllTextAsync(file, BaseNameFile.Content(name), _utf8, cancellationToken);
+        var written = recorded is null;
+        if (written)
+        {
+            await ReplaceAsync(file, _utf8.GetBytes(BaseNameFile.Content(name)), overwrite: false);
+        }
+
+        // Also a file that is there but not committed, such as after a crash between the write and the commit.
+        if (await IsCommittedAsync(cancellationToken))
+        {
+            return;
+        }
 
         try
         {
-            await _git.RunAsync(["add", "--intent-to-add", "--", BaseNameFile.FileName], cancellationToken: CancellationToken.None);
+            // `-f`: the file is Engrama's own, even when the user's .gitignore ignores dot files.
+            await _git.RunAsync(["add", "--force", "--intent-to-add", "--", BaseNameFile.FileName], cancellationToken: CancellationToken.None);
             await _git.RunAsync(
                 ["commit", "--quiet", "--only", "--file=-", "--", BaseNameFile.FileName],
-                input: $"Add {BaseNameFile.FileName}\n\nKnowledge base: {name}\n",
+                input: $"{(committed is null ? "Add" : "Update")} {BaseNameFile.FileName}\n\nKnowledge base: {name}\n",
                 cancellationToken: CancellationToken.None);
         }
         catch
         {
-            File.Delete(file);
-            await _git.RunAsync(["rm", "--cached", "--quiet", "--ignore-unmatch", "--", BaseNameFile.FileName], cancellationToken: CancellationToken.None);
+            // Only a file this call wrote is undone, and it is not in the history, so nothing of the user's is lost.
+            if (written)
+            {
+                File.Delete(file);
+                await _git.RunAsync(["rm", "--cached", "--quiet", "--ignore-unmatch", "--", BaseNameFile.FileName], cancellationToken: CancellationToken.None);
+            }
+
             throw;
         }
     }
+
+    // The name in the last commit, or null when the file is not there or there is no commit yet.
+    private async Task<string?> CommittedBaseNameAsync(CancellationToken cancellationToken)
+    {
+        var spec = $"HEAD:{BaseNameFile.FileName}";
+        string content;
+        try
+        {
+            await _git.RunAsync(["rev-parse", "--verify", "--quiet", spec], cancellationToken: cancellationToken);
+            content = await _git.RunAsync(["show", spec], cancellationToken: cancellationToken);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+
+        return BaseNameFile.Parse(content, spec);
+    }
+
+    // `--ignored`, so that an untracked file that the user's .gitignore hides is still seen as not committed.
+    private async Task<bool> IsCommittedAsync(CancellationToken cancellationToken) =>
+        (await _git.RunAsync(
+            ["status", "--porcelain", "--ignored", "--untracked-files=all", "--", BaseNameFile.FileName],
+            cancellationToken: cancellationToken)).Length == 0;
+
+    private InvalidOperationException Mismatch(string recorded, string name) =>
+        new($"The notes folder {_root} belongs to the knowledge base `{recorded}`, but this server is the "
+            + $"`{name}` base. Check Engrama:Notes:Path and Engrama:Notes:Name. If the base was renamed, "
+            + $"change {BaseNameFile.FileName} in that folder.");
+
+    private InvalidOperationException CannotRecord(string name) =>
+        new($"The `{name}` knowledge base has no folder recorded yet, and Engrama:Notes:Path is not set, so "
+            + $"it would claim the default folder {_root}. Set Engrama:Notes:Path to the folder of this base, "
+            + "even when it is the default one.");
 
     // A commit is not cancelled halfway: the timeout of each command still applies.
     private async Task CommitAsync(NotePath path, string verb, string title)
