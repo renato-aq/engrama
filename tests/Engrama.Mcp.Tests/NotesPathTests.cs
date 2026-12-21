@@ -60,6 +60,14 @@ public class NotesPathTests
         Assert.Equal("/data/notes", McpServerSetup.NoteRepositoryOptionsFrom(Configuration("/data/notes"), "").Path);
     }
 
+    // ADR-009: a name is recorded only in a folder set explicitly.
+    [Fact]
+    public void Only_an_explicit_path_may_record_the_name_of_a_knowledge_base()
+    {
+        Assert.False(McpServerSetup.NoteRepositoryOptionsFrom(Configuration(null), Home).CanRecordBaseName);
+        Assert.True(McpServerSetup.NoteRepositoryOptionsFrom(Configuration("~/engrama-notes"), Home).CanRecordBaseName);
+    }
+
     [Fact]
     public void The_author_is_engrama_unless_configured()
     {
