@@ -1,13 +1,37 @@
+using Engrama.Core.Notes.Links;
+
 namespace Engrama.Core.Notes.SaveNote;
 
 public sealed record SaveNoteCommand(
     string? Title, string? Type, string? Body, IReadOnlyList<string>? Tags, string? Project, string? Plan = null);
 
-public sealed record SavedNote(NotePath Path, string Revision);
+/// <param name="Revision">The revision of the stored content, links rewritten.</param>
+/// <param name="Links">What happened to the links of the note (ADR-008, rule 14).</param>
+/// <param name="Waiting">Other notes with links that do not resolve yet and match the note's title (rule 15).</param>
+public sealed record SavedNote(NotePath Path, string Revision, LinkReport Links, IReadOnlyList<NotePath> Waiting)
+{
+    /// <summary>
+    /// The notes, other than <paramref name="self"/>, with a link that is not by path and matches the title.
+    /// </summary>
+    public static IReadOnlyList<NotePath> WaitingFor(
+        string title, NotePath self, IReadOnlyList<ScannedNote> scanned, LinkCatalog catalog)
+    {
+        var key = LinkKey.Of(title);
+
+        return
+        [
+            .. scanned
+                .Where(note => note.Path != self)
+                .Where(note => WikiLink.Extract(note.Note?.Body ?? note.Stored.Content)
+                    .Any(link => LinkResolution.Awaits(link, key, catalog)))
+                .Select(note => note.Path),
+        ];
+    }
+}
 
 /// <summary>
 /// Creates a note in the folder of its type and project, and commits it (ADR-005). A spec goes inside the
-/// folder of its plan (ADR-007).
+/// folder of its plan (ADR-007). Links are stored by path (ADR-008). The repository is read once.
 /// </summary>
 public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time)
 {
@@ -21,11 +45,10 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time)
         }
 
         var metadata = note.Metadata;
-        var checksProject = metadata.Type != NoteType.Project && metadata.Project is not null;
-        var checksPlan = metadata.Type == NoteType.Spec;
-        IReadOnlyList<NotePath> paths = checksProject || checksPlan ? await notes.ListAsync(cancellationToken) : [];
+        var scanned = await NoteScanner.ScanAsync(notes, cancellationToken);
+        var paths = scanned.Select(scannedNote => scannedNote.Path).ToList();
 
-        if (checksProject)
+        if (metadata.Type != NoteType.Project && metadata.Project is not null)
         {
             var projects = paths.Select(NoteLayout.ProjectOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
             if (!projects.Contains(metadata.Project!))
@@ -34,7 +57,7 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time)
             }
         }
 
-        if (checksPlan)
+        if (metadata.Type == NoteType.Spec)
         {
             var plans = NoteLayout.PlansIn(paths, metadata.Project).ToHashSet(StringComparer.Ordinal);
             if (!plans.Contains(metadata.Plan!))
@@ -43,15 +66,21 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time)
             }
         }
 
+        // The new note is a candidate too, so that it can link to itself.
         var path = NoteLayout.PathFor(metadata);
-        var created = await notes.CreateAsync(path, NoteMarkdown.Write(note), metadata.Title, cancellationToken);
+        var self = new LinkCandidate(path, metadata.Title, metadata.Project);
+        var catalog = new LinkCatalog([.. scanned.Select(LinkCandidate.Of), self]);
+        var body = LinkRewriter.Rewrite(note.Body, metadata.Project, catalog);
+
+        var created = await notes.CreateAsync(
+            path, NoteMarkdown.Write(note with { Body = body.Body }), metadata.Title, cancellationToken);
 
         if (!created.TryGetValue(out var stored, out var failure))
         {
             return failure.Kind == FailureKind.Conflict ? TitleTaken(path) : failure;
         }
 
-        return new SavedNote(stored.Path, stored.Revision);
+        return new SavedNote(stored.Path, stored.Revision, body.Links, SavedNote.WaitingFor(metadata.Title, path, scanned, catalog));
     }
 
     private Result<Note> Validate(SaveNoteCommand command)

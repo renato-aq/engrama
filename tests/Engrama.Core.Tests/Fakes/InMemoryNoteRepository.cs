@@ -9,6 +9,8 @@ internal sealed class InMemoryNoteRepository : INoteRepository
 
     public IReadOnlyDictionary<string, StoredNote> Notes => _notes;
 
+    public void Remove(string path) => Assert.True(_notes.Remove(path));
+
     public void Add(string path, string content)
     {
         Assert.True(NotePath.Parse(path).TryGetValue(out var notePath, out _));

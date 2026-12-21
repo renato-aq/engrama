@@ -55,6 +55,37 @@ public static class NoteMarkdown
         return problems.Count > 0 ? Failure.Invalid(problems) : new Note(metadata, body);
     }
 
+    /// <summary>
+    /// Where the body starts in the text of a note: right after the line that closes the front matter, so
+    /// that everything before it can be kept byte for byte. -1 when the text has no front matter.
+    /// </summary>
+    public static int BodyOffset(string markdown)
+    {
+        var position = 0;
+        while (position < markdown.Length && markdown[position] == '\uFEFF')
+        {
+            position++;
+        }
+
+        for (var first = true; ; first = false)
+        {
+            var newline = markdown.IndexOf('\n', position);
+            var line = markdown[position..(newline < 0 ? markdown.Length : newline)].TrimEnd();
+
+            if (line == Delimiter && !first)
+            {
+                return newline < 0 ? markdown.Length : newline + 1;
+            }
+
+            if ((first && line != Delimiter) || newline < 0)
+            {
+                return -1;
+            }
+
+            position = newline + 1;
+        }
+    }
+
     public static string Write(Note note)
     {
         var metadata = note.Metadata;
