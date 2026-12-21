@@ -19,11 +19,15 @@ var mcp = builder.AddDotnetProject("mcp", "../Engrama.Mcp/Engrama.Mcp.csproj")
     .WaitFor(database)
     .WithHttpHealthCheck("/health");
 
-// The MCP server owns the default folder of the notes, so the path is passed on only when it is set.
-var notesPath = builder.Configuration["Engrama:Notes:Path"];
-if (!string.IsNullOrWhiteSpace(notesPath))
+// The MCP server owns the defaults, so each setting is passed on only when it is set. The name and the
+// description of the knowledge base are configuration of every start: only the name is recorded (ADR-009).
+foreach (var setting in new[] { "Path", "Name", "Description" })
 {
-    mcp.WithEnvironment("Engrama__Notes__Path", notesPath);
+    var value = builder.Configuration[$"Engrama:Notes:{setting}"];
+    if (!string.IsNullOrWhiteSpace(value))
+    {
+        mcp.WithEnvironment($"Engrama__Notes__{setting}", value);
+    }
 }
 
 builder.AddDotnetProject("worker", "../Engrama.Worker/Engrama.Worker.csproj")
