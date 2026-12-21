@@ -62,7 +62,6 @@ public class ListNotesHandlerTests
     [InlineData("run", null, null, null, new string[0])]
     public async Task Combines_filters(string? folder, string? type, string? tag, string? project, string[] expected)
     {
-
         var list = ResultAssert.Success(await ListAsync(new(folder, type, tag, project, null)));
 
         Assert.Equal(expected, list.Notes.Select(note => note.Path.Value));
