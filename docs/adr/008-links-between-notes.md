@@ -28,41 +28,53 @@ The other forces at play:
 
 ### What the assistant writes
 
-1. **A link is `[[target]]` or `[[target|shown text]]` in the body of a note.** The target is on one line and not empty, and the first `|` ends it. The front matter is not scanned.
+1. **A link is `[[target]]` or `[[target|shown text]]` in the body of a note.** The target is on one line and not empty, and the first `|` ends it. The separator may also be written `\|`, as a table cell needs. The target and the shown text are trimmed, and a blank shown text counts as none. In `[[a [[b]]` the link is the innermost one, as in Obsidian. The front matter is not scanned.
+   - **Not links:** a link escaped as `\[[...]]`, and a link followed by `(`, which is the text of a Markdown link such as `[[1]](https://example.com)`.
+   - **A target that starts with `#`,** such as `[[#Rollback]]` or `[[#^block]]`, points inside the note that holds it. It is left as written and not reported.
+   - **Embeds.** `![[target]]` of a note is a link like any other and keeps its `!`, in the stored text and in the reports. An embed whose target has a file extension other than `.md`, such as `![[diagram.png]]`, is an attachment: it is left as written and not reported.
 2. **The target is normally a title.** It may also be the path of a note, with or without `.md`, which is how stored links look and how an ambiguous title is made exact.
-3. **A heading may follow `#`,** as in `[[Restoring a PostgreSQL backup#Rollback]]`. It is kept in the stored link. Engrama does not check that the heading exists.
-4. **Code is not linked.** Text inside fenced code blocks (between ```` ``` ```` or `~~~` lines) and inline code spans is ignored, so notes can document the syntax itself. Indented code blocks are not detected: telling them apart from indented list text needs a Markdown parser.
+3. **A heading may follow `#`,** as in `[[Restoring a PostgreSQL backup#Rollback]]`. It is kept in the stored link. Engrama does not check that the heading exists. Because `#` can also be part of a title, as in "C# tips", the whole target is tried as a title first, then the target cut at each `#`, from the last one; the first cut that matches a title wins. So `[[Deploy#Rollback]]` goes to a note titled "Deploy rollback" if one exists, and `[[C# tips]]` goes to the heading "tips" of a note titled "C" when no note is titled "C# tips". A path is cut at its first `#`.
+4. **Code is not linked.** Text inside fenced code blocks (between ```` ``` ```` or `~~~` lines) and inline code spans is ignored, so notes can document the syntax itself.
+   - A fence is detected at any indentation, after spaces, tabs and block quote markers (`>`), so fences inside list items and quotes count. Erring towards "this is code" only leaves text untouched.
+   - A backtick line whose rest holds a backtick, such as ```` ```[[Note]]``` is the syntax ````, is inline code, not a fence.
+   - A fence that is never closed hides the rest of the body.
+   - An inline code span is recognized within one line.
+   - Not detected: indented code blocks without a fence, HTML comments and code spans that cross lines. Telling them apart needs a Markdown parser.
 
 ### Resolving a target
 
-5. **A path wins.** If the target, without its heading and with `.md` added when missing, is the path of an existing note, the link points to that note. The path is validated like every path received from a client (ADR-005).
+5. **A path wins.** If the target, without its heading and with `.md` added when missing, is the path of an existing note, the link points to that note. The path is validated like every path received from a client (ADR-005), so a target that would leave the knowledge base is read as a title. Paths are compared exactly, case included.
+   - **A target with folders whose segments are all slugs,** such as `runbooks/old-deploy`, optionally ending in `.md`, is a path and only a path: when no note is there, the link is unresolved, and it is never read as a title. This keeps a stored link whose note was moved or deleted from finding another note by its words. Titles with a slash, such as "CI/CD pipeline", are not all slugs and are read as titles.
+   - **A target of one segment** with no note at that path, such as `[[overview]]`, is read as a title.
 6. **Otherwise the target is a title, compared by a key:** case, accents and punctuation do not matter, so `[[restoring a postgresql backup!]]` finds "Restoring a PostgreSQL backup". The key is not the slug of the file name (`Slug`):
    - **it is not truncated.** Slugs stop at 80 characters, so two long titles that differ only after that point would match each other;
-   - **it keeps letters of every script.** Slugs drop letters outside the Latin alphabet, so `[[API 日本]]` would match "API 中国".
-7. **Every note is a candidate.** Its title is the `title` of its front matter or, without valid front matter, its file name, as `list_notes` shows it.
+   - **it keeps letters of every script.** Slugs drop letters outside the Latin alphabet, so `[[API 日本]]` would match "API 中国". Only the combining accents of Latin, Greek and Cyrillic (U+0300 to U+036F) are dropped; marks of other scripts, such as the Japanese voicing marks, change the letter and are kept.
+7. **Every note is a candidate.** Its title is the `title` of its front matter or, without valid front matter, its file name, as `list_notes` shows it. A note without valid front matter has no project, as for the `project` filter of `list_notes`, even when it sits in a project's folder.
 8. **Choosing among candidates:**
-   - one candidate: the link points to it;
-   - several: the candidates in the same project as the linking note win, by the `project` field. A note without a project prefers notes without a project;
-   - still several: the link is **ambiguous**;
+   - one candidate: the link points to it, even when its title differs from the typed one in punctuation (rule 6);
+   - several: a title equal to the typed target, ignoring case, wins first. Among what is left, the candidates in the same project as the linking note win, by the `project` field. A note without a project prefers notes without a project;
+   - still several: the link is **ambiguous**. The candidates listed are those of the same project when several of them tie, and all of them otherwise;
    - none: the link is **unresolved**.
 
 ### What is stored
 
-9. **A resolved link is stored as `[[path|shown text]]`,** where the path is relative to the root of the knowledge base, without `.md`, and the heading, if any, follows the path: `[[runbooks/restoring-a-postgresql-backup#Rollback|Restoring a PostgreSQL backup]]`.
-10. **The shown text** is the one the assistant gave after `|`. Without it, it is the title of the target note as it is when the link is resolved, not the text that was typed. A title that cannot be written inside a link, because it contains `]]` or a line break, is replaced by the typed target.
-11. **A link that is already stored by path is left as it is,** with its shown text. Writing the same note again changes nothing, so the rewrite is idempotent.
+9. **A resolved link is stored as `[[path|shown text]]`,** where the path is relative to the root of the knowledge base, without `.md`, and the heading, if any, follows the path: `[[runbooks/restoring-a-postgresql-backup#Rollback|Restoring a PostgreSQL backup]]`. The separator is `\|` when the link was written with it, or when the link is in a row of a Markdown table, so that the cell is not split: a row that starts with `|`, or a line of a block that holds a delimiter row such as `|---|---|`.
+10. **The shown text** is the one the assistant gave after the separator. Without it, it is the title of the target note as it is when the link is resolved, not the text that was typed. A title that cannot be written inside a link, because it contains `]]`, `[[` or a line break, ends with `]`, or contains `|` in a table, is replaced by the typed target.
+11. **A link that is already stored by path is left as it is,** with its shown text. Writing the same note again changes nothing, so the rewrite is idempotent. A link written by path but not in the stored form, such as `[[runbooks/deploy.md]]` or `[[runbooks/deploy]]` without shown text, is rewritten to the stored form.
 12. **An ambiguous or unresolved link is stored as written,** and resolved the next time the note is written, if by then it has exactly one target.
-13. **Only `save_note` and `update_note` rewrite links, and only in the note being written.** Engrama never edits another note, and `read_note` returns the file as it is. A note edited by hand keeps its links as typed until it is written through Engrama.
+13. **Only `save_note` and `update_note` rewrite links, and only in the note being written.** Engrama never edits another note, and `read_note` returns the file as it is. A note edited by hand keeps its links as typed until it is written through Engrama. `update_note` rewrites only the body: the front matter is kept byte for byte.
 
 ### What the tools answer
 
 14. **Writing never fails because of a link.** The note is saved, and the successful result adds, when there is something to say:
     - the links that were resolved and rewritten, so that the assistant knows the stored text differs from what it sent;
     - the unresolved links, with what to do: create the missing note or correct the title;
-    - the ambiguous links, with the paths of the candidates, so that the assistant can write the link by path.
-    These are not failures ([ADR-006](006-expected-failures-as-results.md)).
-15. **Saving a note reports the notes that were waiting for it.** When other notes hold unresolved links whose key matches the title of the note just saved, the result lists them. The assistant can write them again with `read_note` and `update_note`, which resolves the links. This is what makes "save the plan, then its specs" end with working links.
-16. **No link index yet.** Titles and pending links are found by scanning the files, as `list_notes` and `search_notes` do (ADR-004). The index of Phase 2 can take over.
+    - the ambiguous links, with each candidate written as a stored link, so that the assistant can write the link by path.
+    These are not failures ([ADR-006](006-expected-failures-as-results.md)). Each link is listed once, and only when its text changed or it could not be resolved.
+
+    **The length limit holds for the stored body.** A body that the stored paths push over 100,000 characters is refused, with a message that says how many characters the stored links add. Otherwise a note could be saved and then never be written again with its own text.
+15. **Saving a note reports the notes that were waiting for it.** A note was waiting when one of its links, resolved with that note's own project, now points to the note just saved and is not yet in its stored form. The result lists such notes. The assistant can write them again with `read_note` and `update_note`, which resolves the links. This is what makes "save the plan, then its specs" end with working links. `update_note` reports waiting notes too, but only when the key of the title changes; with the same title it would repeat the same list on every update.
+16. **No link index yet.** Titles and pending links are found by scanning the files once per write, as `list_notes` and `search_notes` do (ADR-004). The index of Phase 2 can take over.
 
 ### Renames and moves
 
@@ -72,7 +84,8 @@ The other forces at play:
 ### Obsidian
 
 - Stored links are vault-relative paths with shown text, a form Obsidian documents and renders as the title.
-- Obsidian should be set to create new links as **absolute paths in the vault**, so that links created or updated there keep the stored form. A link by shortest path, such as `[[overview|Payments Gateway]]`, is not a path from the root, so Engrama reports it as unresolved.
+- Obsidian should be set to create new links as **absolute paths in the vault**, so that links created or updated there keep the stored form. The other formats are not paths from the root. A relative link with folders, such as `[[runbooks/deploy|Deploy]]` inside a project, is read as a path from the root (rule 5): unresolved, or a link to the note at that path from the root if there is one. A link by file name alone, such as `[[overview|Payments Gateway]]`, is read as a title (rule 5), so it may point to a different note than in Obsidian.
+- Links in tables are stored with `\|`, which Obsidian and GitHub both read as the separator inside a table cell.
 - Links that are still unresolved or ambiguous appear in Obsidian as links to notes that do not exist. Clicking one there creates an empty file named after the title, outside the layout of ADR-005.
 
 ## Alternatives considered
@@ -142,8 +155,11 @@ An `id:` field on every note, with links such as `[[n-7f3a2c]]`.
 - **Shown text goes stale** when the target is renamed.
 - **Unresolved links stay unresolved until their note is written again.** Rule 15 tells the assistant, but nothing forces the update.
 - **Every save and update reads every note,** where `save_note` only listed paths before. This is fine for a personal knowledge base and is what the Phase 2 index is for.
-- **A title that is also the path of a note is read as the path.** A note titled `runbooks/deploy` cannot be linked by title while `runbooks/deploy.md` exists.
-- **Indented code blocks are scanned for links.** A `[[...]]` inside one may be rewritten or reported.
+- **A title that is also the path of a note is read as the path.** A note titled `runbooks/deploy` cannot be linked by title while `runbooks/deploy.md` exists, and a title made only of slugs and slashes, such as "and/or", can never be linked by title (rule 5).
+- **Titles that differ only in punctuation share a key.** "C#" and "C++" both give `c`, and ".NET" gives `net`. Between several candidates the exact title wins (rule 8), but a single candidate is accepted: with only "C++ guide" in the base, `[[C# guide]]` points to it. The result shows the rewrite.
+- **Case is not fully ignored outside ASCII.** The key lowercases each letter, which is not case folding: `[[ΟΔΟΣ]]` does not find "Οδός", because of the final sigma, and "Straße" and "STRASSE" differ.
+- **Some text is scanned although it is not prose:** indented code blocks without a fence, HTML comments such as `<!-- [[Deploy]] -->`, and code spans that cross a line. A `[[...]]` in them may be rewritten or reported.
+- **An attachment is told apart by its extension:** one to five letters or digits after the last dot, other than `md`. An embed of a note whose title ends that way, such as `![[Release v1.2]]`, is left as an attachment.
 - **Obsidian needs one setting** to keep creating links in the stored form.
 
 ### Follow-up work
@@ -165,3 +181,17 @@ On 2026-12-20 and 2026-12-21:
 - **A heading in a link is kept and not checked.**
 - **The matching key is not the slug:** it is not truncated and keeps letters of every script.
 - **Reporting links that a new note makes ambiguous waits for Phase 2.** With stored paths this only concerns links that are still unresolved.
+
+## Decided during implementation
+
+On 2026-12-21, after the review of the implementation:
+
+- **Tables:** `\|` is a separator, and stored links use it when they had it or sit in a table row (rules 1 and 9).
+- **Fences:** detected at any indentation and in block quotes; a backtick line with a backtick after the marker is inline code (rule 4).
+- **Links inside the note,** `[[#Heading]]`, are left as written and not reported (rule 1).
+- **The length limit applies to the stored body,** with the characters added by the stored links in the message (rule 14).
+- **A target with folders, all slugs, is a path and only a path;** one segment with no note is read as a title (rule 5).
+- **Waiting notes** are those whose link now resolves to the new note and is not yet stored (rule 15).
+- **Not links:** an escaped `\[[...]]` and a link followed by `(`. An embed of a note is resolved and keeps its `!`; an embed of an attachment is left alone (rule 1).
+- **Between several candidates, the exact title wins,** ignoring case, before the project decides. The key does not change, nor does its case handling (rules 6 and 8).
+- **Smaller choices of the first implementation:** `#` in titles (rule 3), the candidates listed for an ambiguous link (rule 8), notes without front matter having no project (rule 7), path links normalized to the stored form (rule 11), the innermost link winning and trimming (rule 1), the extra titles that cannot be shown (rule 10), and `update_note` reporting waiting notes only when the key of its title changes (rule 15).
