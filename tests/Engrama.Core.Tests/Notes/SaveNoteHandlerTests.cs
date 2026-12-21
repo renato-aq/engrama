@@ -47,6 +47,21 @@ public class SaveNoteHandlerTests
     }
 
     [Fact]
+    public async Task Saves_references_in_their_folder_with_and_without_a_project()
+    {
+        _notes.Add("projects/dirf/overview.md", "x");
+
+        var general = ResultAssert.Success(await SaveAsync(new("OAuth 2.0 authorization code flow", "reference", "## Summary\n", null, null)));
+        var inProject = ResultAssert.Success(await SaveAsync(new("DirfApp front-end architecture", "reference", "## Summary\n", null, "dirf")));
+
+        Assert.Equal("references/oauth-2-0-authorization-code-flow.md", general.Path.Value);
+        Assert.Equal("projects/dirf/references/dirfapp-front-end-architecture.md", inProject.Path.Value);
+        Assert.Equal(
+            "---\ntitle: DirfApp front-end architecture\ntype: reference\nproject: dirf\ncreated: 2026-12-08\n---\n\n## Summary\n",
+            _notes.Notes[inProject.Path.Value].Content);
+    }
+
+    [Fact]
     public async Task Refuses_an_unknown_project_and_lists_the_existing_ones()
     {
         _notes.Add("projects/payments-gateway/overview.md", "x");

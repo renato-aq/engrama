@@ -10,6 +10,7 @@ public enum NoteType
     Snippet,
     Meeting,
     Study,
+    Reference,
     Note,
     Project,
     Plan,
@@ -42,6 +43,7 @@ public static class NoteTypes
         NoteType.Snippet => "snippet",
         NoteType.Meeting => "meeting",
         NoteType.Study => "study",
+        NoteType.Reference => "reference",
         NoteType.Note => "note",
         NoteType.Project => "project",
         NoteType.Plan => "plan",
@@ -57,10 +59,10 @@ public static class NoteTypes
     public static NoteTypeGuidance GuidanceOf(NoteType type) => type switch
     {
         NoteType.Adr => new(
-            "A decision about architecture or technology, proposed or taken, with the options rejected and why. The work to carry it out is a plan.",
+            "A decision about architecture or technology, proposed or taken, with the options rejected and why. The work to carry it out is a plan; how the system works today is a reference.",
             "Use PostgreSQL for the payments ledger"),
         NoteType.Runbook => new(
-            "Steps to repeat whenever a task or alert comes up, with commands and checks. One failure that happened is an incident; one piece of code to reuse is a snippet.",
+            "Steps to repeat whenever a task or alert comes up, with commands and checks. One failure that happened is an incident; one piece of code to reuse is a snippet; how the system works, to consult rather than execute, is a reference.",
             "Restoring a PostgreSQL backup"),
         NoteType.Incident => new(
             "One failure that happened: impact, timeline, root cause and fix. The steps for next time go in a runbook.",
@@ -72,13 +74,16 @@ public static class NoteTypes
             "What was said and decided in one meeting or call, with participants and action items. Even a short call is a meeting, not a note. Put the date in the title.",
             "Weekly sync 2026-12-08"),
         NoteType.Study => new(
-            "Knowledge learned from a course, book, article or experiment, in the user's own words. Prefer it to note for anything learned.",
+            "Knowledge learned from a course, book, article or experiment, in the user's own words. Prefer it to note for anything learned. How the user's own system, domain or vendor API works is a reference.",
             "RAG chunking strategies"),
+        NoteType.Reference => new(
+            "How a system, module or domain works or is today, to consult: architecture, flows such as authentication, database maps, business rules, glossaries, third-party API references. It describes what exists: the decision behind it is an adr, steps to execute are a runbook, the project overview is a project, and what was learned from an outside source is a study.",
+            "Authentication flow of the payments API"),
         NoteType.Note => new(
             "The last resort, only when no other type fits, such as a loose idea or a list.",
             "Ideas for the team offsite"),
         NoteType.Project => new(
-            "The overview of a project, one per project: what it is, the user's role, stack, links and status. Saving it creates the project.",
+            "The overview of a project, one per project: what it is, the user's role, stack, links and status. Saving it creates the project. Detail about one part of it goes in a reference.",
             "Payments Gateway"),
         NoteType.Plan => new(
             "Work still to do, in several steps: goal, context, steps, risks and the list of its specs. Save it before its specs. The decision behind the work is an adr.",

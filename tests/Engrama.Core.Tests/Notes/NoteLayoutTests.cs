@@ -12,6 +12,8 @@ public class NoteLayoutTests
     [InlineData("snippet", null, "snippets/the-title.md")]
     [InlineData("meeting", null, "meetings/the-title.md")]
     [InlineData("study", null, "studies/the-title.md")]
+    [InlineData("reference", null, "references/the-title.md")]
+    [InlineData("reference", "payments", "projects/payments/references/the-title.md")]
     [InlineData("note", null, "notes/the-title.md")]
     [InlineData("runbook", "payments", "projects/payments/runbooks/the-title.md")]
     [InlineData("project", "the-title", "projects/the-title/overview.md")]

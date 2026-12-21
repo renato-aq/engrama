@@ -193,6 +193,29 @@ public class GitNoteRepositoryTests
     }
 
     [Fact]
+    public async Task References_are_committed_in_their_folder_with_and_without_a_project()
+    {
+        await using var repository = await InitializedAsync();
+        var save = new SaveNoteHandler(repository.Notes, TimeProvider.System);
+
+        (await save.HandleAsync(new("dirf", "project", "## Overview", null, null), Token)).Value();
+        (await save.HandleAsync(new("DirfApp front-end architecture", "reference", "## Summary", null, "dirf"), Token)).Value();
+        (await save.HandleAsync(new("OAuth 2.0 authorization code flow", "reference", "## Summary", null, null), Token)).Value();
+
+        var references = (await new ListNotesHandler(repository.Notes).HandleAsync(new(null, "reference", null, null, null), Token)).Value();
+
+        Assert.Equal(
+            ["projects/dirf/references/dirfapp-front-end-architecture.md", "references/oauth-2-0-authorization-code-flow.md"],
+            references.Notes.Select(note => note.Path.Value));
+        Assert.Equal(
+            "Add references/oauth-2-0-authorization-code-flow.md\n"
+            + "Add projects/dirf/references/dirfapp-front-end-architecture.md\n"
+            + "Add projects/dirf/overview.md\n",
+            repository.Git("log", "--format=%s"));
+        Assert.Empty(repository.Git("status", "--porcelain"));
+    }
+
+    [Fact]
     public async Task Plans_and_specs_are_committed_in_nested_folders_and_listed_together()
     {
         await using var repository = await InitializedAsync();
