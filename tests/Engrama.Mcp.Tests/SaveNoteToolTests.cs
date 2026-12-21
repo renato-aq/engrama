@@ -37,10 +37,32 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
     [Fact]
     public async Task The_instructions_suggest_the_sections_of_each_type()
     {
-        Assert.Contains("- adr: Status, Context, Decision", _client.ServerInstructions, StringComparison.Ordinal);
-        Assert.Contains("- note: free-form", _client.ServerInstructions, StringComparison.Ordinal);
-        Assert.Contains("- plan: Goal, Context, Steps, Risks, Specs", _client.ServerInstructions, StringComparison.Ordinal);
-        Assert.Contains("- spec: Goal, Scope, Acceptance criteria, Dependencies", _client.ServerInstructions, StringComparison.Ordinal);
+        Assert.Contains("Sections: Status, Context, Decision, Alternatives considered, Consequences.\n", _client.ServerInstructions, StringComparison.Ordinal);
+        Assert.Contains("Sections: free-form.\n", _client.ServerInstructions, StringComparison.Ordinal);
+        Assert.Contains("Sections: Goal, Context, Steps, Risks, Specs.\n", _client.ServerInstructions, StringComparison.Ordinal);
+        Assert.Contains("Sections: Goal, Scope, Acceptance criteria, Dependencies.\n", _client.ServerInstructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task The_instructions_say_when_to_use_every_type_in_one_line_each()
+    {
+        var lines = _client.ServerInstructions!.Split('\n');
+
+        foreach (var type in Enum.GetValues<NoteType>())
+        {
+            var guidance = NoteTypes.GuidanceOf(type);
+            var line = Assert.Single(lines, line => line.StartsWith($"- {NoteTypes.NameOf(type)}: ", StringComparison.Ordinal));
+            Assert.Contains(guidance.WhenToUse, line, StringComparison.Ordinal);
+            Assert.Contains($"Example: \"{guidance.Example}\".", line, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task The_instructions_make_note_the_last_resort_and_plans_hold_one_spec_per_note()
+    {
+        Assert.Contains("`note` is the last resort, only when no other type fits.", _client.ServerInstructions, StringComparison.Ordinal);
+        Assert.Contains("Planned work is a `plan`, saved first, then one `spec` per note", _client.ServerInstructions, StringComparison.Ordinal);
+        Assert.Contains("Knowledge that is useful in any project has no project.", _client.ServerInstructions, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -54,6 +76,7 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Contains("plan, spec", schema, StringComparison.Ordinal);
         Assert.Contains("or without a project when project is omitted", schema, StringComparison.Ordinal);
         Assert.Contains("001 Create the DbContext", tool.Description, StringComparison.Ordinal);
+        Assert.Contains("server instructions, which say when to use each type; note is the last resort", schema, StringComparison.Ordinal);
     }
 
     [Fact]
