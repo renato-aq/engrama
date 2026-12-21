@@ -140,7 +140,9 @@ plans/          learn-rag/plan.md
 runbooks/       restoring-a-postgresql-backup.md
 ```
 
-Built-in templates cover **project overviews**, **ADRs**, **runbooks**, **incident post-mortems**, **snippets**, **meeting notes**, **study notes**, **references**, **plans** and **specs**.
+A project overview also says what kind of project it is, in `kind`: `software`, the default, or `goal` for a project that is not software, such as a personal goal. Each kind has its own overview template, and `list_notes` filters projects by kind ([ADR-010](docs/adr/010-project-kinds.md)).
+
+Built-in templates cover **project overviews** (software and goal), **ADRs**, **runbooks**, **incident post-mortems**, **snippets**, **meeting notes**, **study notes**, **references**, **plans** and **specs**.
 
 Notes link to each other by title: `[[Payments Gateway]]`, `[[Deploy|the deploy runbook]]` or `[[Deploy#Rollback]]`. When a note is saved, Engrama resolves each link and stores it by path, with the title as the shown text: `[[projects/payments-gateway/overview|Payments Gateway]]`. A link it cannot resolve, or whose title several notes share, is kept as written and reported, and saving a note lists the notes that were waiting for its title ([ADR-008](docs/adr/008-links-between-notes.md)).
 
@@ -179,7 +181,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - [x] Backlinks in `read_note`
 - [x] Related notes suggested when saving
 - [x] Separate knowledge bases, one server instance per base, e.g. `work` and `personal` (ADR-009)
-- [ ] Project kinds (`software` and `personal`) with their own overview templates
+- [x] Project kinds (`software` and `goal`) with their own overview templates (ADR-010)
 
 **Exit criteria:** a new note lands in the right folder without manual correction, and saving it shows the related notes.
 
@@ -296,7 +298,7 @@ A note with a title that already exists is not duplicated: the assistant reads i
 
 Each knowledge base is its own Git repository, served by its own server on its own port ([ADR-009](docs/adr/009-separate-knowledge-bases.md)). A client sees only the bases it is registered with.
 
-**What goes where.** The **work** base holds everything except what is private, including general knowledge such as studies, snippets and references, which is useful in any project. The **personal** base holds only private matters, such as personal goals. Notes in different bases cannot link to or be related to each other.
+**What goes where.** The **work** base holds everything except what is private, including general knowledge useful in any project, such as studies, snippets and references. The **personal** base holds only private matters, such as personal goals, with what serves only a personal goal, even a study. Notes in different bases cannot link to or be related to each other.
 
 1. **Name the work base once,** so that its folder is protected. Stop the work server, then start it with its name and its path, set explicitly:
 
@@ -314,7 +316,7 @@ Each knowledge base is its own Git repository, served by its own server on its o
    Engrama__Notes__Path=~/engrama-notes-personal dotnet run --project src/Engrama.Mcp --launch-profile personal
    ```
 
-   The `personal` launch profile sets the name and a description, but not the path. Without `Engrama__Notes__Path` it refuses to start, so it can never claim the work folder.
+   The `personal` launch profile sets the name, a description and `goal` as the default kind of new projects, but not the path. Without `Engrama__Notes__Path` it refuses to start, so it can never claim the work folder.
 
 3. **Register both servers in Claude Code** under their own names:
 
