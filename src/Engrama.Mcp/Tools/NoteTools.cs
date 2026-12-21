@@ -21,6 +21,7 @@ internal sealed class NoteTools(ToolResults results)
         Creates a note in the user's knowledge base and commits it to Git. The note goes to the folder of its
         type, inside the folder of its project when it has one. Fails without saving when a note with the same
         title already exists: then read it, merge, and call update_note.
+        The result also suggests related notes to link.
         For a plan of work made of several specs, save the plan first as a note of type plan, then each spec
         as its own note of type spec, with plan set to the folder name of the plan and the same project. Start
         the title of each spec with a number, such as "001 Create the DbContext", so that the specs sort in
@@ -72,7 +73,8 @@ internal sealed class NoteTools(ToolResults results)
         """
         Replaces the complete text of an existing note and commits it. The previous version stays in the Git
         history. Call read_note first: the revision must be the one it returned, so that changes made in the
-        meantime are not lost. Keep everything worth keeping from the current text.
+        meantime are not lost. Keep everything worth keeping from the current text. When the title or tags
+        change, the result suggests related notes again.
         """)]
     public Task<CallToolResult> UpdateNoteAsync(
         UpdateNoteHandler handler,
@@ -237,6 +239,16 @@ internal sealed class NoteTools(ToolResults results)
             foreach (var path in saved.Waiting)
             {
                 text.Append(CultureInfo.InvariantCulture, $"\n- {path}");
+            }
+        }
+
+        // Last, after the link reports (spec 005).
+        if (saved.Related.Count > 0)
+        {
+            text.Append("\n\nRelated notes, most related first. Add [[Title]] links to them with update_note only where the relation is real, not for every suggestion:");
+            foreach (var note in saved.Related)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"\n- {note.Path} | {note.Title}");
             }
         }
 
