@@ -21,7 +21,7 @@ public class KeywordRelatedNotesTests
     [Fact]
     public async Task Different_forms_of_a_word_do_not_match()
     {
-        Assert.Empty(await FindAsync("Rotating mTLS certificates", [Note("runbooks/certs.md", "Certificate rotation with mTLS")]));
+        Assert.Empty(await FindAsync("Rotating certificates", [Note("runbooks/certs.md", "Certificate rotation")]));
     }
 
     [Fact]
@@ -32,7 +32,7 @@ public class KeywordRelatedNotesTests
             [Note("runbooks/upgrade.md", "Upgrading the cluster", tags: "[kubernetes, ingress]"), Note("notes/kubernetes.md", "Kubernetes notes")],
             tags: ["kubernetes"]);
 
-        Assert.Equal(["runbooks/upgrade.md"], Paths(related));
+        Assert.Equal(["runbooks/upgrade.md", "notes/kubernetes.md"], Paths(related));
     }
 
     [Fact]
@@ -44,16 +44,97 @@ public class KeywordRelatedNotesTests
     [Theory]
     [InlineData("Migração para o EF Core", "Guia para o Angular")]
     [InlineData("History of the payments project", "Rotation of the certificates")]
-    [InlineData("Kubernetes ingress", "Kubernetes upgrade")]
-    public async Task One_shared_word_is_not_enough(string title, string other)
+    [InlineData("Use PostgreSQL for the ledger", "Use Polly for HTTP retries")]
+    [InlineData("Usar o Redis como cache", "Uso do Kafka")]
+    public async Task Common_words_are_never_shared(string title, string other)
     {
         Assert.Empty(await FindAsync(title, [Note("notes/other.md", other)]));
+    }
+
+    // Review finding 2: one shared word is enough only when it is rare in the base.
+    [Fact]
+    public async Task One_shared_word_that_is_common_in_the_base_is_not_enough()
+    {
+        var related = await FindAsync(
+            "Kubernetes ingress",
+            [
+                Note("notes/upgrade.md", "Kubernetes upgrade"),
+                Note("notes/a.md", "Kubernetes policies"),
+                Note("notes/b.md", "Kubernetes on a laptop"),
+                Note("notes/c.md", "Helm charts", tags: "[kubernetes]"),
+                .. Fillers(6),
+            ]);
+
+        Assert.Empty(related);
+    }
+
+    [Theory]
+    [InlineData("Rotating mTLS certificates", "[mtls, certificates, security]", "Rotação de certificados mTLS", "[mtls, certificados, seguranca]")]
+    [InlineData("Rotação de certificados mTLS", "[mtls, certificados, seguranca]", "Rotating mTLS certificates", "[mtls, certificates, security]")]
+    [InlineData("Embeddings and vector search", "[rag]", "RAG chunking strategies", "[]")]
+    [InlineData("Team offsite ideas", "[]", "Ideias para o offsite do time", "[]")]
+    [InlineData("Docker compose for PostgreSQL", "[docker]", "Use PostgreSQL for the payments ledger", "[]")]
+    [InlineData("The new API for the ledger", "[]", "Ledger entities", "[]")]
+    public async Task One_rare_word_in_the_titles_or_tags_of_both_notes_is_enough(string title, string tags, string other, string otherTags)
+    {
+        var related = await FindAsync(title, [Note("notes/other.md", other, tags: otherTags), .. Fillers(20)], tags: Tags(tags));
+
+        Assert.Equal(["notes/other.md"], Paths(related));
+    }
+
+    [Fact]
+    public async Task A_rare_word_shared_only_in_a_body_or_a_path_is_not_enough()
+    {
+        var related = await FindAsync(
+            "Rotating mTLS certificates",
+            [Note("notes/body.md", "API outage", body: "The mTLS handshake failed."), Note("mtls/notes/path.md", "Gateway setup"), .. Fillers(5)]);
+
+        Assert.Empty(related);
+    }
+
+    [Fact]
+    public async Task A_word_rare_by_share_counts_in_a_large_base()
+    {
+        // 40 other notes: a tenth is 4, so a word in the titles of four notes is still rare.
+        IEnumerable<ScannedNote> kafka = [.. Enumerable.Range(0, 4).Select(index => Note($"notes/kafka-{index}.md", $"Kafka topic {index}"))];
+
+        var related = await FindAsync("Kafka consumers", [.. kafka, .. Fillers(36)]);
+
+        Assert.Equal(4, related.Count);
+    }
+
+    // Review finding 1: the example title of the adr type.
+    [Fact]
+    public async Task Use_and_a_template_heading_do_not_make_notes_related()
+    {
+        var related = await FindAsync(
+            "Use PostgreSQL for the payments ledger",
+            [
+                Note("projects/payments-gateway/adrs/use-polly-for-http-retries.md", "Use Polly for HTTP retries", project: "payments-gateway"),
+                Note("runbooks/restoring-a-backup.md", "Restoring a backup", body: "## When to use\n\nWhen PostgreSQL fails."),
+                Note("runbooks/restoring-a-postgresql-backup.md", "Restoring a PostgreSQL backup", body: "## When to use\n\nSteps."),
+                .. Fillers(10),
+            ]);
+
+        Assert.Equal(["runbooks/restoring-a-postgresql-backup.md"], Paths(related));
+    }
+
+    // Review finding 3: short terms match whole words only.
+    [Fact]
+    public async Task A_term_shorter_than_four_letters_matches_only_whole_words()
+    {
+        var related = await FindAsync(
+            "CI pipeline",
+            [Note("notes/circuit.md", "Circuit breakers"), Note("notes/ci-runners.md", "CI runners"), Note("notes/body.md", "Outage", body: "The circuit breaker opened."), .. Fillers(5)],
+            tags: ["ci"]);
+
+        Assert.Equal(["notes/ci-runners.md"], Paths(related));
     }
 
     [Fact]
     public async Task Numbers_such_as_spec_numbers_and_dates_do_not_count()
     {
-        Assert.Empty(await FindAsync("001 Create the DbContext", [Note("plans/b/specs/001-create-the-login-page.md", "001 Create the login page")]));
+        Assert.Empty(await FindAsync("001 Map the tables", [Note("plans/b/specs/001-create-the-login-page.md", "001 Create the login page")]));
         Assert.Empty(await FindAsync("Sync 2026-12-08", [Note("notes/outage.md", "Outage on 2026-12-08")]));
     }
 
@@ -139,6 +220,12 @@ public class KeywordRelatedNotesTests
             TestContext.Current.CancellationToken);
 
     private static IEnumerable<string> Paths(IReadOnlyList<RelatedNote> related) => related.Select(note => note.Path.Value);
+
+    private static string[] Tags(string tags) => tags.Trim('[', ']').Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    // Notes about other things, so that the base has a size.
+    private static IEnumerable<ScannedNote> Fillers(int count) =>
+        Enumerable.Range(0, count).Select(index => Note($"notes/filler-{index}.md", $"Filler {(char)('a' + (index % 26))}{index}"));
 
     private static ScannedNote Note(string path, string title, string tags = "[]", string body = "Text.", string? project = null)
     {

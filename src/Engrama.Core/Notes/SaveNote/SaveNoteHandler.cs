@@ -10,8 +10,14 @@ public sealed record SaveNoteCommand(
 /// <param name="Links">What happened to the links of the note (ADR-008, rule 14).</param>
 /// <param name="Waiting">Other notes with links that writing them again would point to this note (rule 15).</param>
 /// <param name="Related">Existing notes most like this one, that it does not link to yet (ADR-008).</param>
+/// <param name="RelatedFailure">Why the related notes could not be found, for the log. The write succeeded.</param>
 public sealed record SavedNote(
-    NotePath Path, string Revision, LinkReport Links, IReadOnlyList<NotePath> Waiting, IReadOnlyList<RelatedNote> Related)
+    NotePath Path,
+    string Revision,
+    LinkReport Links,
+    IReadOnlyList<NotePath> Waiting,
+    IReadOnlyList<RelatedNote> Related,
+    Exception? RelatedFailure = null)
 {
     /// <summary>
     /// The notes, other than <paramref name="self"/>, with a link that now resolves to it, each with its own
@@ -84,12 +90,10 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
             return failure.Kind == FailureKind.Conflict ? TitleTaken(path) : failure;
         }
 
+        var relatedNotes = await RelatedNotesFinder.FindAsync(related, stored.Path, metadata, body.Body, scanned, cancellationToken);
+
         return new SavedNote(
-            stored.Path,
-            stored.Revision,
-            body.Links,
-            SavedNote.WaitingFor(path, scanned, catalog),
-            await RelatedNotesFinder.FindAsync(related, stored.Path, metadata, body.Body, scanned, cancellationToken));
+            stored.Path, stored.Revision, body.Links, SavedNote.WaitingFor(path, scanned, catalog), relatedNotes.Notes, relatedNotes.Failure);
     }
 
     /// <summary>

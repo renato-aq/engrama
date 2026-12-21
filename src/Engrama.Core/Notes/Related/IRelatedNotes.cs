@@ -14,6 +14,11 @@ public sealed record RelatedNote(NotePath Path, string Title);
 /// Finds the existing notes most like a note (ADR-008, related notes). A port: the keyword similarity is the
 /// only implementation until Phase 2 brings a semantic one, which will read the index across the process
 /// boundary (ADR-004). It is given the notes of the write's single scan.
+/// <para>
+/// It runs after the note is written, so the write waits for it. An adapter that crosses a process boundary must
+/// enforce its own time limit and fail rather than hang: a failure only costs the suggestions. When the caller
+/// cancels while it runs, the call ends as cancelled although the note is already stored.
+/// </para>
 /// </summary>
 public interface IRelatedNotes
 {
