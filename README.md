@@ -302,7 +302,9 @@ Each knowledge base is its own Git repository, served by its own server on its o
    Engrama__Notes__Name=work Engrama__Notes__Path=~/engrama-notes dotnet run --project src/Engrama.Mcp
    ```
 
-   Engrama records the name in `.engrama.yml` at the root of the repository, in a commit of its own. From then on, `dotnet run --project src/Engrama.Mcp` finds the name there. Set `Engrama__Notes__Description` to tell the assistant what belongs in the base.
+   Engrama records the name in `.engrama.yml` at the root of the repository, in a commit of its own. From then on, `dotnet run --project src/Engrama.Mcp` finds the name there.
+
+   Only the name is recorded. The description, which tells the assistant what belongs in the base, is configuration: set `Engrama__Notes__Description` on every start, or in your shell profile. Without it the server still says which base it is, but not what belongs there. `aspire run` passes on the name and description when they are set.
 
 2. **Start the personal base** on port 5181, with a folder of its own. The first run creates the repository and records the name `personal`:
 
