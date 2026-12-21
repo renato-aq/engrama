@@ -34,6 +34,7 @@ public class NoteTypesTests
     [InlineData(NoteType.Snippet, NoteType.Runbook)]
     [InlineData(NoteType.Runbook, NoteType.Snippet)]
     [InlineData(NoteType.Adr, NoteType.Plan)]
+    [InlineData(NoteType.Plan, NoteType.Adr)]
     [InlineData(NoteType.Meeting, NoteType.Note)]
     [InlineData(NoteType.Plan, NoteType.Spec)]
     [InlineData(NoteType.Spec, NoteType.Plan)]
@@ -42,6 +43,15 @@ public class NoteTypesTests
     public void The_guidance_tells_neighbours_apart(NoteType type, NoteType neighbour)
     {
         Assert.Contains(NoteTypes.NameOf(neighbour), NoteTypes.GuidanceOf(type).WhenToUse, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_adr_may_be_proposed_or_taken_as_its_template_says()
+    {
+        var guidance = NoteTypes.GuidanceOf(NoteType.Adr).WhenToUse;
+
+        Assert.Contains("proposed or taken", guidance, StringComparison.Ordinal);
+        Assert.Contains("Proposed", NoteTemplates.For(NoteType.Adr), StringComparison.Ordinal);
     }
 
     [Fact]
