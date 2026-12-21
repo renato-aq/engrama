@@ -3,8 +3,9 @@ using Engrama.Core.Notes.Related;
 
 namespace Engrama.Core.Notes.SaveNote;
 
+/// <param name="Kind">Only for a project: its kind. Without it, the default of the base (ADR-010).</param>
 public sealed record SaveNoteCommand(
-    string? Title, string? Type, string? Body, IReadOnlyList<string>? Tags, string? Project, string? Plan = null);
+    string? Title, string? Type, string? Body, IReadOnlyList<string>? Tags, string? Project, string? Plan = null, string? Kind = null);
 
 /// <param name="Revision">The revision of the stored content, links rewritten.</param>
 /// <param name="Links">What happened to the links of the note (ADR-008, rule 14).</param>
@@ -37,7 +38,8 @@ public sealed record SavedNote(
 /// Creates a note in the folder of its type and project, and commits it (ADR-005). A spec goes inside the
 /// folder of its plan (ADR-007). Links are stored by path (ADR-008). The repository is read once.
 /// </summary>
-public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IRelatedNotes related)
+/// <param name="defaults">What the base gives a new project without a kind; the standard defaults when absent.</param>
+public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IRelatedNotes related, NoteDefaults? defaults = null)
 {
     public const int MaxBodyLength = 100_000;
 
@@ -143,7 +145,11 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
         }
 
         var today = DateOnly.FromDateTime(time.GetLocalNow().DateTime);
-        var metadata = NoteMetadata.Create(title, command.Type, command.Tags, project, command.Plan, today);
+        // A project always has its kind written, so that the file says what it is wherever it is read.
+        var kind = command.Type?.Trim() == NoteTypes.NameOf(NoteType.Project) && string.IsNullOrWhiteSpace(command.Kind)
+            ? ProjectKinds.NameOf((defaults ?? NoteDefaults.Standard).ProjectKind)
+            : command.Kind;
+        var metadata = NoteMetadata.Create(title, command.Type, command.Tags, project, command.Plan, today, kind);
 
         if (!metadata.TryGetValue(out var value, out var failure))
         {

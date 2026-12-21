@@ -145,6 +145,15 @@ public sealed class UpdateNoteHandler(INoteRepository notes, IRelatedNotes relat
                 ? "`plan` must stay empty, because the folder of the note depends on it."
                 : $"`plan` must stay `{previous.Plan}`, because the folder of the note depends on it.");
         }
+
+        // The kind may change, since no folder depends on it, but not disappear: the project would turn
+        // software silently, even in a base whose default is goal (ADR-010, rule 8).
+        if (previous.Kind is { } kind && next.Kind is null)
+        {
+            problems.Add(
+                $"`kind` must stay in the front matter of a project overview: keep `kind: {ProjectKinds.NameOf(kind)}`, "
+                + $"or write another kind ({ProjectKinds.Allowed}) to change it.");
+        }
     }
 
     private static Failure NotFound(NotePath path) =>

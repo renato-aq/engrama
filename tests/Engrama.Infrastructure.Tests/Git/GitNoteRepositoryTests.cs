@@ -216,6 +216,27 @@ public class GitNoteRepositoryTests
         Assert.Empty(repository.Git("status", "--porcelain"));
     }
 
+    // ADR-010: the committed overview says what kind of project it is.
+    [Fact]
+    public async Task Goal_projects_are_committed_with_their_kind_and_listed_by_it()
+    {
+        await using var repository = await InitializedAsync();
+        var save = new SaveNoteHandler(repository.Notes, TimeProvider.System, new KeywordRelatedNotes(), new Engrama.Core.Notes.NoteDefaults(Engrama.Core.Notes.ProjectKind.Goal));
+
+        (await save.HandleAsync(new("Run a marathon", "project", "## Goal", null, null), Token)).Value();
+        (await save.HandleAsync(new("Shoes", "note", "x", null, "run-a-marathon"), Token)).Value();
+        (await save.HandleAsync(new("Engrama", "project", "## Overview", null, null, null, "software"), Token)).Value();
+
+        var goals = (await new ListNotesHandler(repository.Notes).HandleAsync(new(null, null, null, null, null, null, "goal"), Token)).Value();
+
+        Assert.Contains("\nkind: goal\n", repository.Git("show", "HEAD~2:projects/run-a-marathon/overview.md"), StringComparison.Ordinal);
+        Assert.Contains("\nkind: software\n", repository.Git("show", "HEAD:projects/engrama/overview.md"), StringComparison.Ordinal);
+        Assert.Equal(
+            ["projects/run-a-marathon/notes/shoes.md", "projects/run-a-marathon/overview.md"],
+            goals.Notes.Select(note => note.Path.Value));
+        Assert.Empty(repository.Git("status", "--porcelain"));
+    }
+
     [Fact]
     public async Task References_are_committed_in_their_folder_with_and_without_a_project()
     {
