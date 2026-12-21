@@ -82,6 +82,19 @@ The other forces at play:
 
 When another note cannot be read, `read_note` still returns the note read and says that its backlinks could not be listed. A path spelled in another case, which reads the note on a file system that ignores case, is answered for the note's real path, backlinks included.
 
+### Related notes
+
+After a successful write, `save_note` and `update_note` suggest at most five existing notes like the one written, most related first, so that the assistant can link those it knows nothing about. The result says to add a link only where the relation is real. Related notes come last, after the link reports.
+
+- **A port.** The similarity is behind `IRelatedNotes` in the core. Its only implementation, `KeywordRelatedNotes`, is pure and uses the matching of `search_notes`. Phase 2 replaces it with a semantic similarity that reads the index, across the process boundary (ADR-004), without touching the tools. It is given the notes of the write's single scan (rule 16).
+- **The query** is the title and the tags of the note. The body is left out: its headings are mostly the sections of the template, shared by every note of a type, and its words would make long notes look related to everything. Common words of English and Portuguese, and terms made only of digits, such as spec numbers and dates, are left out too.
+- **Similar enough** means containing at least two terms of the query, or the one term of a query of one word, with at least one of them in the title or tags. A single shared word, or words shared only in the body, give no suggestion.
+- **Order:** more terms, then a higher score (title and tags weigh more than the path and the body), then the same project, then the path. The project only breaks ties.
+- **Left out:** the note itself, and the notes it already links to by path.
+- **`update_note`** suggests again only when the title or the tags changed, or when the note had no valid front matter before, because they are the whole query: otherwise every edit would repeat the same list.
+- **A failure never hides the write.** The note is already saved; the result simply has no related notes.
+- **Limit:** words match by their start, as in search, with no stemming, so "rotating" does not find "rotation".
+
 ### Renames and moves
 
 - **Changing the title of a note does not break links to it,** because they hold its path. Their shown text keeps the old title until the linking note is edited. Engrama does not refresh it.
@@ -170,7 +183,6 @@ An `id:` field on every note, with links such as `[[n-7f3a2c]]`.
 
 ### Follow-up work
 
-- Related notes suggested when saving.
 - Rewrite links in `move_note` and report broken links in `delete_note` (Phase 2).
 - Move link resolution to the index (Phase 2).
 - A command that resolves the pending links of every note, for notes edited by hand (later).
