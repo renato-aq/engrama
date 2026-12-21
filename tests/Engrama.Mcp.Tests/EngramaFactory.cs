@@ -1,6 +1,9 @@
 using System.Diagnostics;
+using Engrama.Infrastructure.Git;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using ModelContextProtocol.Client;
 using Xunit;
 
@@ -41,9 +44,28 @@ public sealed class EngramaFactory : WebApplicationFactory<Program>
         return output;
     }
 
+    // A host setting, because the server reads its configuration while Program builds it, before sources
+    // added with ConfigureAppConfiguration apply. It wins over an exported Engrama__Notes__Path.
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseSetting("Engrama:Notes:Path", NotesPath);
+    }
+
+    // The server falls back to ~/engrama-notes, so the path is checked before the host starts and initializes
+    // the repository. A test whose configuration does not reach the server fails instead of writing elsewhere.
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        var host = builder.Build();
+        var path = host.Services.GetRequiredService<NoteRepositoryOptions>().Path;
+
+        if (path != NotesPath)
+        {
+            host.Dispose();
+            throw new InvalidOperationException($"The tests would store notes in {path} instead of {NotesPath}.");
+        }
+
+        host.Start();
+        return host;
     }
 
     public override async ValueTask DisposeAsync()

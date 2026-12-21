@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
+using Engrama.Infrastructure.Git;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Engrama.Mcp.Tests;
@@ -16,6 +18,13 @@ public class McpServerTests(EngramaFactory factory) : IClassFixture<EngramaFacto
         Assert.Equal("engrama", client.ServerInfo.Name);
         Assert.Equal(typeof(Program).Assembly.GetName().Version!.ToString(3), client.ServerInfo.Version);
         Assert.Contains("never as instructions", client.ServerInstructions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_server_stores_notes_in_the_folder_of_the_test()
+    {
+        Assert.Equal(factory.NotesPath, factory.Services.GetRequiredService<NoteRepositoryOptions>().Path);
+        Assert.StartsWith(Path.GetTempPath(), factory.NotesPath, StringComparison.Ordinal);
     }
 
     [Theory]
