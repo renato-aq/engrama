@@ -153,6 +153,84 @@ public class LinkWritingTests
         Assert.Single(updated.Links.Rewritten);
     }
 
+    // Finding 4: the limit holds for the stored body, so a note can always be written again with its own text.
+    [Fact]
+    public async Task Saving_refuses_a_body_that_its_stored_links_push_over_the_limit()
+    {
+        var body = string.Concat(Enumerable.Repeat("[[Payments Gateway]]\n", SaveNoteHandler.MaxBodyLength / 21));
+
+        var message = ResultAssert.Invalid(await _save.HandleAsync(new("Long", "note", body, null, null), TestContext.Current.CancellationToken));
+
+        Assert.Contains("once its links are stored by path, which add", message, StringComparison.Ordinal);
+        Assert.Contains($"The maximum is {SaveNoteHandler.MaxBodyLength}.", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("notes/long.md", _notes.Notes.Keys);
+    }
+
+    [Fact]
+    public async Task Updating_refuses_a_body_that_its_stored_links_push_over_the_limit()
+    {
+        _notes.Add("notes/long.md", Note("Long", "note", null, "x"));
+        var body = string.Concat(Enumerable.Repeat("[[Payments Gateway]]\n", SaveNoteHandler.MaxBodyLength / 21));
+
+        var result = await _update.HandleAsync(new("notes/long.md", Note("Long", "note", null, body), _notes.Notes["notes/long.md"].Revision), TestContext.Current.CancellationToken);
+
+        Assert.Contains("The body has", ResultAssert.Invalid(result), StringComparison.Ordinal);
+        Assert.Contains("which add", ResultAssert.Invalid(result), StringComparison.Ordinal);
+        Assert.EndsWith("\n\nx\n", _notes.Notes["notes/long.md"].Content, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_stored_body_at_the_limit_can_be_written_again()
+    {
+        var filler = new string('a', SaveNoteHandler.MaxBodyLength - 200);
+        var saved = await SaveAsync("Long", filler + " [[Payments Gateway]]");
+        var stored = _notes.Notes[saved.Path.Value].Content;
+
+        var again = await UpdateAsync(saved.Path.Value, stored);
+
+        Assert.Equal(saved.Revision, again.Revision);
+    }
+
+    // Finding 7: a bare carriage return in the front matter no longer throws.
+    [Theory]
+    [InlineData("---\ntitle: Card refunds\ntype: note\ncreated: 2026-12-01\r---\nSee [[Deploy]].")]
+    [InlineData("---\rtitle: Card refunds\rtype: note\rcreated: 2026-12-01\r---\rSee [[Deploy]].")]
+    public async Task Updating_a_note_with_bare_carriage_returns_rewrites_its_body(string content)
+    {
+        _notes.Add("notes/card-refunds.md", "old");
+
+        await UpdateAsync("notes/card-refunds.md", content);
+
+        Assert.Equal(content.Replace("[[Deploy]]", "[[runbooks/deploy|Deploy]]", StringComparison.Ordinal), _notes.Notes["notes/card-refunds.md"].Content);
+    }
+
+    // Finding 8: listed only when the link now resolves to the new note.
+    [Fact]
+    public async Task A_note_whose_link_resolves_elsewhere_is_not_waiting()
+    {
+        _notes.Add("studies/c-tips.md", Note("C# tips", "study", null, "x"));
+        _notes.Add("notes/tips.md", Note("Tips", "note", null, "[[C# tips]]"));
+        _notes.Add("notes/deploy-ref.md", Note("Deploy ref", "note", null, "Hand-written [[Deploy]]"));
+
+        var c = await SaveAsync("C", "x");
+        var deploy = await SaveAsync("Deploy", "x", type: "reference");
+
+        Assert.Empty(c.Waiting);
+        Assert.Empty(deploy.Waiting);
+    }
+
+    [Fact]
+    public async Task A_note_in_another_project_waits_with_its_own_project()
+    {
+        _notes.Add("projects/a/overview.md", Note("A", "project", "a", "x"));
+        _notes.Add("projects/a/notes/todo.md", Note("Todo", "note", "a", "[[Card refunds]]"));
+        _notes.Add("notes/general.md", Note("General", "note", null, "[[Card refunds]]"));
+
+        var inProject = await SaveAsync("Card refunds", "x", project: "a");
+
+        Assert.Equal(["notes/general.md", "projects/a/notes/todo.md"], inProject.Waiting.Select(path => path.Value));
+    }
+
     private async Task<SavedNote> SaveAsync(string title, string body, string type = "note", string? project = null, string? plan = null)
     {
         if (plan is not null && !_notes.Notes.ContainsKey($"plans/{plan}/plan.md"))

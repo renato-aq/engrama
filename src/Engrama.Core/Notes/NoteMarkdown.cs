@@ -21,7 +21,7 @@ public static class NoteMarkdown
     /// </summary>
     public static Result<Note> Parse(string markdown)
     {
-        if (!TrySplit(markdown, out var yaml, out var body))
+        if (!TrySplit(markdown, out var yaml, out var body, out _))
         {
             return Failure.Invalid(
                 [$"The note must start with front matter: YAML fields between two lines containing only `{Delimiter}`."]);
@@ -57,34 +57,10 @@ public static class NoteMarkdown
 
     /// <summary>
     /// Where the body starts in the text of a note: right after the line that closes the front matter, so
-    /// that everything before it can be kept byte for byte. -1 when the text has no front matter.
+    /// that everything before it can be kept byte for byte. -1 when the text has no front matter. It splits the
+    /// text exactly as <see cref="Parse"/> does.
     /// </summary>
-    public static int BodyOffset(string markdown)
-    {
-        var position = 0;
-        while (position < markdown.Length && markdown[position] == '\uFEFF')
-        {
-            position++;
-        }
-
-        for (var first = true; ; first = false)
-        {
-            var newline = markdown.IndexOf('\n', position);
-            var line = markdown[position..(newline < 0 ? markdown.Length : newline)].TrimEnd();
-
-            if (line == Delimiter && !first)
-            {
-                return newline < 0 ? markdown.Length : newline + 1;
-            }
-
-            if ((first && line != Delimiter) || newline < 0)
-            {
-                return -1;
-            }
-
-            position = newline + 1;
-        }
-    }
+    public static int BodyOffset(string markdown) => TrySplit(markdown, out _, out _, out var offset) ? offset : -1;
 
     public static string Write(Note note)
     {
@@ -137,28 +113,49 @@ public static class NoteMarkdown
         }
     }
 
-    private static bool TrySplit(string markdown, out string yaml, out string body)
+    // The one splitter of front matter and body. Lines end as for StringReader.ReadLine: with "\r\n", "\n" or
+    // a bare "\r". The offset is in the original text, byte order marks included.
+    private static bool TrySplit(string markdown, out string yaml, out string body, out int bodyOffset)
     {
         yaml = "";
         body = "";
+        bodyOffset = -1;
 
-        var reader = new StringReader(markdown.TrimStart('\uFEFF'));
-        if (reader.ReadLine()?.TrimEnd() != Delimiter)
+        var position = 0;
+        while (position < markdown.Length && markdown[position] == '\uFEFF')
         {
-            return false;
+            position++;
         }
 
         var lines = new StringBuilder();
-        while (reader.ReadLine() is { } line)
+        for (var first = true; position < markdown.Length; first = false)
         {
-            if (line.TrimEnd() == Delimiter)
+            var end = markdown.IndexOfAny(['\r', '\n'], position);
+            var line = markdown[position..(end < 0 ? markdown.Length : end)];
+            var next = end < 0 ? markdown.Length
+                : markdown[end] == '\r' && end + 1 < markdown.Length && markdown[end + 1] == '\n' ? end + 2
+                : end + 1;
+
+            if (first)
+            {
+                if (line.TrimEnd() != Delimiter)
+                {
+                    return false;
+                }
+            }
+            else if (line.TrimEnd() == Delimiter)
             {
                 yaml = lines.ToString();
-                body = reader.ReadToEnd().TrimStart('\r', '\n');
+                bodyOffset = next;
+                body = markdown[next..].TrimStart('\r', '\n');
                 return true;
             }
+            else
+            {
+                lines.Append(line).Append('\n');
+            }
 
-            lines.Append(line).Append('\n');
+            position = next;
         }
 
         return false;

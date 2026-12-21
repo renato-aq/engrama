@@ -64,10 +64,90 @@ public class WikiLinkTests
         Assert.Empty(WikiLink.Extract("```\n[[Deploy]]\n\n[[Backup]]"));
     }
 
-    [Fact]
-    public void A_fence_indented_by_four_spaces_is_not_a_fence()
+    // Finding 2: fences inside list items and block quotes are fences too.
+    [Theory]
+    [InlineData("1. Step:\n\n    ```\n    [[Deploy]]\n    ```\n[[Backup]]")]
+    [InlineData("- Step:\n\t```bash\n\tif [[ -f \"$file\" ]]; then\n\t```\n[[Backup]]")]
+    [InlineData("> ```\n> [[Deploy]]\n> ```\n[[Backup]]")]
+    [InlineData(">> ~~~\n>> [[Deploy]]\n>> ~~~\n[[Backup]]")]
+    [InlineData("        ```\n[[Deploy]]\n        ```\n[[Backup]]")]
+    public void Skips_fences_at_any_indentation_and_in_block_quotes(string body)
     {
-        Assert.Equal(2, WikiLink.Extract("    ```\n[[Deploy]]\n    ```\n[[Backup]]").Count);
+        Assert.Equal(["[[Backup]]"], WikiLink.Extract(body).Select(link => link.Text));
+    }
+
+    // Finding 5: a backtick "fence" with a backtick after it is inline code.
+    [Fact]
+    public void A_line_that_starts_with_a_long_code_span_is_not_a_fence()
+    {
+        const string Body = "```[[Note]]``` is the syntax.\n\nSee [[Deploy]].\n\n```\nif [[ Deploy ]]; then\n```\nAfter [[Rollback]]";
+
+        Assert.Equal(["[[Deploy]]", "[[Rollback]]"], WikiLink.Extract(Body).Select(link => link.Text));
+    }
+
+    [Fact]
+    public void A_tilde_fence_may_have_backticks_in_its_info_string()
+    {
+        Assert.Equal(["[[Backup]]"], WikiLink.Extract("~~~ `x`\n[[Deploy]]\n~~~\n[[Backup]]").Select(link => link.Text));
+    }
+
+    // Finding 9: text that is not a link.
+    [Theory]
+    [InlineData("\\[[Deploy]]")]
+    [InlineData("[[Deploy]](https://example.com)")]
+    [InlineData("[[1]](https://x)")]
+    [InlineData("![[diagram.png]]")]
+    [InlineData("![[specs/report.pdf#page=2]]")]
+    [InlineData("![[Photo.JPEG|300]]")]
+    public void Escaped_links_markdown_link_texts_and_attachment_embeds_are_not_links(string body)
+    {
+        Assert.Empty(WikiLink.Extract(body));
+    }
+
+    [Fact]
+    public void An_embed_of_a_note_is_a_link_with_its_exclamation_mark()
+    {
+        var links = WikiLink.Extract("![[Diagram]] and ![[notes/plan.md]] and [[diagram.png]]");
+
+        Assert.Equal(["![[Diagram]]", "![[notes/plan.md]]", "[[diagram.png]]"], links.Select(link => link.Text));
+        Assert.Equal([true, true, false], links.Select(link => link.IsEmbed));
+        Assert.Equal(0, links[0].Start);
+    }
+
+    // Finding 3: a link to a heading of the same note.
+    [Theory]
+    [InlineData("[[#Rollback]]")]
+    [InlineData("[[#^block-id|see below]]")]
+    public void A_target_that_starts_with_a_hash_is_inside_the_note(string body)
+    {
+        Assert.True(Assert.Single(WikiLink.Extract(body)).IsInNote);
+    }
+
+    // Finding 1: `\|` in tables.
+    [Fact]
+    public void An_escaped_pipe_separates_target_and_shown_text()
+    {
+        var link = Assert.Single(WikiLink.Extract("[[Deploy\\|the deploy]]"));
+
+        Assert.Equal("Deploy", link.Target);
+        Assert.Equal("the deploy", link.ShownText);
+        Assert.True(link.EscapedPipe);
+        Assert.Equal("\\|", link.Separator);
+    }
+
+    [Theory]
+    [InlineData("| Step | Note |\n|---|---|\n| 1 | [[Deploy]] |", true)]
+    [InlineData("Step | Note\n--- | ---\n1 | [[Deploy]]", true)]
+    [InlineData("| [[Deploy]] |", true)]
+    [InlineData("Choose A | B, see [[Deploy]].", false)]
+    [InlineData("| Step |\n|---|\n\n[[Deploy]]", false)]
+    [InlineData("A paragraph with [[Deploy]].\n\n---\n", false)]
+    public void Knows_when_a_link_is_in_a_table_row(string body, bool inTable)
+    {
+        var link = Assert.Single(WikiLink.Extract(body));
+
+        Assert.Equal(inTable, link.InTable);
+        Assert.Equal(inTable ? "\\|" : "|", link.Separator);
     }
 
     [Theory]
@@ -110,10 +190,11 @@ public class WikiLinkTests
     }
 
     [Fact]
-    public void An_embed_is_a_link_after_its_exclamation_mark()
+    public void An_embed_starts_at_its_exclamation_mark()
     {
-        var link = Assert.Single(WikiLink.Extract("![[Diagram]]"));
+        var link = Assert.Single(WikiLink.Extract("See ![[Diagram]]"));
 
-        Assert.Equal(1, link.Start);
+        Assert.Equal(4, link.Start);
+        Assert.Equal("![[Diagram]]", link.Text);
     }
 }

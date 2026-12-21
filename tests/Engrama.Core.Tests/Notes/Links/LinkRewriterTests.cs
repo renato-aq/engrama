@@ -17,6 +17,17 @@ public class LinkRewriterTests
         Candidate("notes/brackets.md", "Brackets [x]", null),
     ]);
 
+    // The catalog of the review of spec 003, for the cases it found.
+    private static readonly LinkCatalog _review = new(
+    [
+        Candidate("runbooks/deploy.md", "Deploy", null),
+        Candidate("runbooks/rollback.md", "Rollback", null),
+        Candidate("notes/runbooks-old-deploy.md", "Runbooks: old deploy", null),
+        Candidate("notes/a-or-b.md", "A | B", null),
+        Candidate("projects/c/runbooks/deploy.md", "Deploy", "c"),
+        Candidate("projects/c/adrs/deploy.md", "Deploy", "c"),
+    ]);
+
     [Fact]
     public void Stores_a_title_link_by_path_with_the_title_as_shown_text()
     {
@@ -110,6 +121,100 @@ public class LinkRewriterTests
         Assert.Equal("Plain text with [brackets] and [[ ]].", rewritten.Body);
         Assert.True(rewritten.Links.IsEmpty);
     }
+
+    // Finding 1: a link in a table is stored with `\|`, and `\|` is understood everywhere.
+    [Theory]
+    [InlineData("| Step | Note |\n|---|---|\n| 1 | [[Deploy]] |", "| Step | Note |\n|---|---|\n| 1 | [[runbooks/deploy\\|Deploy]] |")]
+    [InlineData("| 1 | [[Deploy\\|the deploy]] |", "| 1 | [[runbooks/deploy\\|the deploy]] |")]
+    [InlineData("| 1 | [[runbooks/deploy|Deploy]] |", "| 1 | [[runbooks/deploy\\|Deploy]] |")]
+    [InlineData("See [[Deploy\\|the deploy]].", "See [[runbooks/deploy\\|the deploy]].")]
+    [InlineData("| 1 | [[A B]] |", "| 1 | [[notes/a-or-b\\|A B]] |")]
+    public void Links_in_tables_are_stored_with_an_escaped_pipe(string body, string expected)
+    {
+        var once = Review(body).Body;
+
+        Assert.Equal(expected, once);
+        Assert.Equal(once, Review(once).Body);
+    }
+
+    [Fact]
+    public void A_link_stored_for_a_table_is_left_as_it_is_and_not_reported()
+    {
+        var rewritten = Review("| 1 | [[runbooks/deploy\\|Deploy]] |");
+
+        Assert.Equal("| 1 | [[runbooks/deploy\\|Deploy]] |", rewritten.Body);
+        Assert.True(rewritten.Links.IsEmpty);
+    }
+
+    [Fact]
+    public void An_ambiguous_link_in_a_table_offers_choices_for_a_table()
+    {
+        var ambiguous = Assert.Single(Review("| [[Deploy]] |", "c").Links.Ambiguous);
+
+        Assert.All(ambiguous.Choices, choice => Assert.Contains("\\|Deploy]]", choice, StringComparison.Ordinal));
+    }
+
+    // Finding 3: a link inside the note is left alone.
+    [Theory]
+    [InlineData("See [[#Rollback]] below.")]
+    [InlineData("See [[#^block|that block]].")]
+    public void A_link_to_a_heading_of_the_same_note_is_left_as_written_and_not_reported(string body)
+    {
+        var rewritten = Review(body);
+
+        Assert.Equal(body, rewritten.Body);
+        Assert.True(rewritten.Links.IsEmpty);
+    }
+
+    // Finding 6: a stored link whose note is gone keeps pointing nowhere.
+    [Fact]
+    public void A_stored_link_whose_note_is_gone_is_kept_and_reported_unresolved()
+    {
+        var rewritten = Review("[[runbooks/old-deploy|Old deploy]]");
+
+        Assert.Equal("[[runbooks/old-deploy|Old deploy]]", rewritten.Body);
+        Assert.Equal(["[[runbooks/old-deploy|Old deploy]]"], rewritten.Links.Unresolved);
+    }
+
+    // Finding 9: embeds of notes keep their `!`, attachments and non-links are untouched.
+    [Fact]
+    public void An_embed_of_a_note_is_resolved_and_keeps_its_exclamation_mark_in_the_report()
+    {
+        var rewritten = Review("![[Deploy]] ![[diagram.png]] \\[[Deploy]] [[Deploy]](https://example.com) [[1]](https://x)");
+
+        Assert.Equal("![[runbooks/deploy|Deploy]] ![[diagram.png]] \\[[Deploy]] [[Deploy]](https://example.com) [[1]](https://x)", rewritten.Body);
+        Assert.Equal([new RewrittenLink("![[Deploy]]", "![[runbooks/deploy|Deploy]]")], rewritten.Links.Rewritten);
+        Assert.Empty(rewritten.Links.Unresolved);
+    }
+
+    [Fact]
+    public void An_unresolved_embed_is_reported_with_its_exclamation_mark()
+    {
+        Assert.Equal(["![[Missing diagram]]"], Review("![[Missing diagram]]").Links.Unresolved);
+    }
+
+    // Finding 8: a note waits for a new one only when writing it again would point to it.
+    [Fact]
+    public void A_body_awaits_a_note_only_when_a_link_would_now_be_rewritten_to_it()
+    {
+        var catalog = new LinkCatalog(
+        [
+            Candidate("studies/c-tips.md", "C# tips", null),
+            Candidate("notes/c.md", "C", null),
+            Candidate("runbooks/deploy.md", "Deploy", null),
+        ]);
+        var c = ResultAssert.Success(NotePath.Parse("notes/c.md"));
+        var deploy = ResultAssert.Success(NotePath.Parse("runbooks/deploy.md"));
+
+        Assert.False(LinkRewriter.AwaitsNote("[[C# tips]]", null, c, catalog));
+        Assert.True(LinkRewriter.AwaitsNote("[[C#Usage]]", null, c, catalog));
+        Assert.True(LinkRewriter.AwaitsNote("[[deploy]]", null, deploy, catalog));
+        Assert.False(LinkRewriter.AwaitsNote("[[runbooks/deploy|Deploy]]", null, deploy, catalog));
+        Assert.False(LinkRewriter.AwaitsNote("`[[deploy]]` and [[#Deploy]]", null, deploy, catalog));
+    }
+
+    private static RewrittenBody Review(string body, string? project = null) =>
+        LinkRewriter.Rewrite(body, project, _review);
 
     private static RewrittenBody Rewrite(string body, string? project = null) =>
         LinkRewriter.Rewrite(body, project, _catalog);

@@ -38,7 +38,7 @@ public static class LinkRewriter
         var ambiguous = new List<AmbiguousLink>();
         var copied = 0;
 
-        foreach (var link in WikiLink.Extract(body))
+        foreach (var link in WikiLink.Extract(body).Where(link => !link.IsInNote))
         {
             text.Append(body, copied, link.Start - copied);
             copied = link.Start + link.Length;
@@ -47,7 +47,7 @@ public static class LinkRewriter
             switch (resolution.Outcome)
             {
                 case LinkOutcome.Resolved:
-                    var stored = Stored(resolution.Target!, resolution.Heading, ShownText(link, resolution.Target!));
+                    var stored = Stored(link, resolution.Target!, resolution.Heading);
                     text.Append(stored);
                     if (stored != link.Text && !rewritten.Exists(item => item.Written == link.Text))
                     {
@@ -62,7 +62,7 @@ public static class LinkRewriter
                         ambiguous.Add(new AmbiguousLink(
                             link.Text,
                             [.. resolution.Candidates.Select(candidate => candidate.Path)],
-                            [.. resolution.Candidates.Select(candidate => Stored(candidate, resolution.Heading, ShownText(link, candidate)))]));
+                            [.. resolution.Candidates.Select(candidate => Stored(link, candidate, resolution.Heading))]));
                     }
 
                     break;
@@ -82,19 +82,36 @@ public static class LinkRewriter
     }
 
     /// <summary>
-    /// The path without <c>.md</c>, relative to the root of the knowledge base (rule 9).
+    /// Whether writing the body again would change one of its links into a link to <paramref name="target"/>:
+    /// the note was waiting for it (rule 15). A link that already has its stored form is not waiting.
     /// </summary>
-    public static string Stored(LinkCandidate target, string? heading, string shownText) =>
-        $"[[{target.Path.Value[..^NotePath.Extension.Length]}{(heading is null ? "" : "#" + heading)}|{shownText}]]";
+    /// <param name="project">The project of the note that holds the body.</param>
+    public static bool AwaitsNote(string body, string? project, NotePath target, LinkCatalog catalog) =>
+        WikiLink.Extract(body)
+            .Where(link => !link.IsInNote)
+            .Select(link => (Link: link, Resolution: LinkResolution.Of(link, project, catalog)))
+            .Any(item => item.Resolution.Outcome == LinkOutcome.Resolved
+                && item.Resolution.Target!.Path == target
+                && Stored(item.Link, item.Resolution.Target, item.Resolution.Heading) != item.Link.Text);
+
+    /// <summary>
+    /// The path without <c>.md</c>, relative to the root of the knowledge base (rule 9), with the <c>!</c> of an
+    /// embed and the separator that the link needs.
+    /// </summary>
+    public static string Stored(WikiLink link, LinkCandidate target, string? heading) =>
+        $"{(link.IsEmbed ? "!" : "")}[[{target.Path.Value[..^NotePath.Extension.Length]}{(heading is null ? "" : "#" + heading)}"
+        + $"{link.Separator}{ShownText(link, target)}]]";
 
     // Rule 10: the shown text that was given or, without one, the title of the target, unless the title cannot
     // be written inside a link. Then it is the typed target.
     private static string ShownText(WikiLink link, LinkCandidate target) =>
-        link.ShownText ?? (CanBeShown(target.Title) ? target.Title : link.Target);
+        link.ShownText ?? (CanBeShown(target.Title, link.InTable) ? target.Title : link.Target);
 
-    // Besides `]]` and line breaks, `[[` and a final `]` would make the stored link read back differently.
-    private static bool CanBeShown(string title) =>
-        !title.Contains("]]", StringComparison.Ordinal)
+    // Besides `]]` and line breaks, `[[` and a final `]` would make the stored link read back differently, and
+    // in a table a `|` would split the cell. The typed target never holds a `|`.
+    private static bool CanBeShown(string title, bool inTable) =>
+        !(inTable && title.Contains('|', StringComparison.Ordinal))
+        && !title.Contains("]]", StringComparison.Ordinal)
         && !title.Contains("[[", StringComparison.Ordinal)
         && !title.EndsWith(']')
         && !title.Contains('\n', StringComparison.Ordinal)

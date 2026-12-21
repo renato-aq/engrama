@@ -39,11 +39,25 @@ public class NoteMarkdownTests
     [InlineData("---\r\ntitle: A\r\n---\r\n\r\nBody", 20)]
     [InlineData("\uFEFF---\ntitle: A\n---  \nBody", 20)]
     [InlineData("---\ntitle: A\n---", 16)]
+    [InlineData("---\ntitle: X\ntype: note\ncreated: 2026-12-01\r---\nbody", 48)]
+    [InlineData("---\rtitle: X\rtype: note\rcreated: 2026-12-01\r---\rbody", 48)]
     [InlineData("No front matter", -1)]
     [InlineData("---\ntitle: A\n", -1)]
     public void Finds_where_the_body_starts(string markdown, int expected)
     {
         Assert.Equal(expected, NoteMarkdown.BodyOffset(markdown));
+    }
+
+    // Finding 7: one splitter, so that the offset always agrees with what Parse reads.
+    [Theory]
+    [InlineData("---\ntitle: X\ntype: note\ncreated: 2026-12-01\r---\nbody")]
+    [InlineData("---\rtitle: X\rtype: note\rcreated: 2026-12-01\r---\rbody")]
+    [InlineData("\uFEFF---\r\ntitle: X\r\ntype: note\r\ncreated: 2026-12-01\r\n---\r\n\r\nbody")]
+    public void The_body_at_the_offset_is_the_body_that_parse_reads(string markdown)
+    {
+        var note = ResultAssert.Success(NoteMarkdown.Parse(markdown));
+
+        Assert.Equal(note.Body, markdown[NoteMarkdown.BodyOffset(markdown)..].TrimStart('\r', '\n'));
     }
 
     [Fact]
