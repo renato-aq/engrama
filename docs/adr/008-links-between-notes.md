@@ -74,11 +74,13 @@ The other forces at play:
 
     **The length limit holds for the stored body.** A body that the stored paths push over 100,000 characters is refused, with a message that says how many characters the stored links add. Otherwise a note could be saved and then never be written again with its own text.
 15. **Saving a note reports the notes that were waiting for it.** A note was waiting when one of its links, resolved with that note's own project, now points to the note just saved and is not yet in its stored form. The result lists such notes. The assistant can write them again with `read_note` and `update_note`, which resolves the links. This is what makes "save the plan, then its specs" end with working links. `update_note` reports waiting notes too, but only when the key of the title changes; with the same title it would repeat the same list on every update.
-16. **No link index yet.** Titles and pending links are found by scanning the files once per write, as `list_notes` and `search_notes` do (ADR-004). The index of Phase 2 can take over.
+16. **No link index yet.** Titles, pending links and backlinks are found by scanning the files once per write and once per `read_note`, as `list_notes` and `search_notes` do (ADR-004). The index of Phase 2 can take over.
 
 ### Backlinks
 
-`read_note` also lists the notes that link to the note read, by path and title, in path order, at most 50 with the total beyond that. A backlink is a link whose target, without its heading and with `.md` added when missing, is the path of the note read: a comparison of paths, with no title resolved. A heading or an embed of the note still counts. The note itself, links still written by title (which `save_note` reports as waiting, rule 15), and whatever the extraction skips do not count. The list comes in the header of the result, before the blank line after which the note's text starts, so that it is never passed back to `update_note`.
+`read_note` also lists the notes that link to the note read, by path and title, in path order, at most 50 with the total beyond that. A backlink is a link whose target, without its heading and with `.md` added when missing, is the path of the note read: a comparison of paths, with no title resolved. A heading or an embed of the note still counts. The note itself, links still written by title (which `save_note` reports as waiting, rule 15), and whatever the extraction skips do not count. The list comes in the header of the result, before the blank line after which the note's text starts, so that it is never passed back to `update_note`. Links are read in the body; for a note with invalid front matter, after that front matter.
+
+When another note cannot be read, `read_note` still returns the note read and says that its backlinks could not be listed. A path spelled in another case, which reads the note on a file system that ignores case, is answered for the note's real path, backlinks included.
 
 ### Renames and moves
 
@@ -158,7 +160,7 @@ An `id:` field on every note, with links such as `[[n-7f3a2c]]`.
 - **Moving a note by hand breaks the links to it** until `move_note` exists. Renaming the folder of a plan or a project breaks the links to every note inside it.
 - **Shown text goes stale** when the target is renamed.
 - **Unresolved links stay unresolved until their note is written again.** Rule 15 tells the assistant, but nothing forces the update.
-- **Every save and update reads every note,** where `save_note` only listed paths before. This is fine for a personal knowledge base and is what the Phase 2 index is for.
+- **Every save, update and `read_note` reads every note,** where `save_note` only listed paths and `read_note` read one file before. This is fine for a personal knowledge base and is what the Phase 2 index is for.
 - **A title that is also the path of a note is read as the path.** A note titled `runbooks/deploy` cannot be linked by title while `runbooks/deploy.md` exists, and a title made only of slugs and slashes, such as "and/or", can never be linked by title (rule 5).
 - **Titles that differ only in punctuation share a key.** "C#" and "C++" both give `c`, and ".NET" gives `net`. Between several candidates the exact title wins (rule 8), but a single candidate is accepted: with only "C++ guide" in the base, `[[C# guide]]` points to it. The result shows the rewrite.
 - **Case is not fully ignored outside ASCII.** The key lowercases each letter, which is not case folding: `[[ΟΔΟΣ]]` does not find "Οδός", because of the final sigma, and "Straße" and "STRASSE" differ.
