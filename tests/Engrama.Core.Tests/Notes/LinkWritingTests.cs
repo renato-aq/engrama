@@ -1,3 +1,4 @@
+using Engrama.Core.Notes.Related;
 using Engrama.Core.Notes.SaveNote;
 using Engrama.Core.Notes.UpdateNote;
 using Engrama.Core.Tests.Fakes;
@@ -14,8 +15,8 @@ public class LinkWritingTests
 
     public LinkWritingTests()
     {
-        _save = new SaveNoteHandler(_notes, new FixedTimeProvider(new DateTimeOffset(2026, 12, 21, 10, 0, 0, TimeSpan.Zero)));
-        _update = new UpdateNoteHandler(_notes);
+        _save = new SaveNoteHandler(_notes, new FixedTimeProvider(new DateTimeOffset(2026, 12, 21, 10, 0, 0, TimeSpan.Zero)), new KeywordRelatedNotes());
+        _update = new UpdateNoteHandler(_notes, new KeywordRelatedNotes());
         _notes.Add("projects/payments-gateway/overview.md", Note("Payments Gateway", "project", "payments-gateway", "Card payments."));
         _notes.Add("runbooks/deploy.md", Note("Deploy", "runbook", null, "Steps."));
         _notes.Add("projects/a/runbooks/backup.md", Note("Backup", "runbook", "a", "Steps."));

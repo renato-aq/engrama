@@ -1,4 +1,5 @@
 using Engrama.Core.Notes.Links;
+using Engrama.Core.Notes.Related;
 using Engrama.Core.Notes.SaveNote;
 
 namespace Engrama.Core.Notes.UpdateNote;
@@ -10,7 +11,7 @@ public sealed record UpdateNoteCommand(string? Path, string? Content, string? Re
 /// fields of the front matter that Engrama does not know are kept, except that the links of the body are
 /// stored by path (ADR-008). The repository is read once.
 /// </summary>
-public sealed class UpdateNoteHandler(INoteRepository notes)
+public sealed class UpdateNoteHandler(INoteRepository notes, IRelatedNotes related)
 {
     public async Task<Result<SavedNote>> HandleAsync(UpdateNoteCommand command, CancellationToken cancellationToken)
     {
@@ -102,7 +103,17 @@ public sealed class UpdateNoteHandler(INoteRepository notes)
             ? []
             : SavedNote.WaitingFor(path!, scanned, catalog);
 
-        return new SavedNote(stored.Path, stored.Revision, body.Links, waiting);
+        // The suggestions depend only on the title and the tags, so they are shown again only when one of them
+        // changed, or when the note had no valid front matter before: otherwise every edit would repeat them.
+        var previousMetadata = current.Note?.Metadata;
+        var queryChanged = previousMetadata is null
+            || previousMetadata.Title != metadata.Title
+            || !previousMetadata.Tags.SequenceEqual(metadata.Tags);
+        var relatedNotes = queryChanged
+            ? await RelatedNotesFinder.FindAsync(related, path!, metadata, bodyStart < 0 ? content : body.Body, scanned, cancellationToken)
+            : [];
+
+        return new SavedNote(stored.Path, stored.Revision, body.Links, waiting, relatedNotes);
     }
 
     // The path follows from the type, the project and the plan, and moving notes is not supported yet.
