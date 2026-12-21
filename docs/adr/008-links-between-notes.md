@@ -28,7 +28,7 @@ The other forces at play:
 
 ### What the assistant writes
 
-1. **A link is `[[target]]` or `[[target|shown text]]` in the body of a note.** The target is on one line and not empty, and the first `|` ends it. The separator may also be written `\|`, as a table cell needs. The target and the shown text are trimmed, and a blank shown text counts as none. In `[[a [[b]]` the link is the innermost one, as in Obsidian. The front matter is not scanned.
+1. **A link is `[[target]]` or `[[target|shown text]]` in the body of a note.** The target is on one line and not empty, and the first `|` ends it. The separator may also be written `\|`, as a table cell needs. The target is trimmed. The shown text is kept as written, and a blank one counts as none. In `[[a [[b]]` the link is the innermost one, as in Obsidian. The front matter is not scanned.
    - **Not links:** a link escaped as `\[[...]]`, and a link followed by `(`, which is the text of a Markdown link such as `[[1]](https://example.com)`.
    - **A target that starts with `#`,** such as `[[#Rollback]]` or `[[#^block]]`, points inside the note that holds it. It is left as written and not reported.
    - **Embeds.** `![[target]]` of a note is a link like any other and keeps its `!`, in the stored text and in the reports. An embed whose target has a file extension other than `.md`, such as `![[diagram.png]]`, is an attachment: it is left as written and not reported.
@@ -58,7 +58,7 @@ The other forces at play:
 
 ### What is stored
 
-9. **A resolved link is stored as `[[path|shown text]]`,** where the path is relative to the root of the knowledge base, without `.md`, and the heading, if any, follows the path: `[[runbooks/restoring-a-postgresql-backup#Rollback|Restoring a PostgreSQL backup]]`. The separator is `\|` when the link was written with it, or when the link is in a row of a Markdown table, so that the cell is not split: a row that starts with `|`, or a line of a block that holds a delimiter row such as `|---|---|`.
+9. **A resolved link is stored as `[[path|shown text]]`,** where the path is relative to the root of the knowledge base, without `.md`, and the heading, if any, follows the path: `[[runbooks/restoring-a-postgresql-backup#Rollback|Restoring a PostgreSQL backup]]`. The separator is `\|` when the link was written with it, or when the link is in a row of a Markdown table, so that the cell is not split: a row that starts with `|`, or a line of a block that holds a delimiter row such as `|---|---|`, also inside a block quote or an Obsidian callout.
 10. **The shown text** is the one the assistant gave after the separator. Without it, it is the title of the target note as it is when the link is resolved, not the text that was typed. A title that cannot be written inside a link, because it contains `]]`, `[[` or a line break, ends with `]`, or contains `|` in a table, is replaced by the typed target.
 11. **A link that is already stored by path is left as it is,** with its shown text. Writing the same note again changes nothing, so the rewrite is idempotent. A link written by path but not in the stored form, such as `[[runbooks/deploy.md]]` or `[[runbooks/deploy]]` without shown text, is rewritten to the stored form.
 12. **An ambiguous or unresolved link is stored as written,** and resolved the next time the note is written, if by then it has exactly one target.
@@ -164,7 +164,6 @@ An `id:` field on every note, with links such as `[[n-7f3a2c]]`.
 
 ### Follow-up work
 
-- Implement link parsing, resolution and rewriting in the core, and the additions to the results of `save_note` and `update_note`.
 - Backlinks in `read_note`.
 - Related notes suggested when saving.
 - Rewrite links in `move_note` and report broken links in `delete_note` (Phase 2).
