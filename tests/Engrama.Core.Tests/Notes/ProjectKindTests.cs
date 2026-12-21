@@ -97,13 +97,14 @@ public class ProjectKindTests
         Assert.Equal(NoteTemplates.SectionsOf(NoteType.Runbook), NoteTemplates.SectionsOf(NoteType.Runbook, ProjectKind.Goal));
     }
 
+    // Review finding 1: the kind is explained once, in the instructions, not again in the project guidance.
     [Fact]
-    public void The_guidance_of_a_project_names_both_kinds()
+    public void The_guidance_of_a_project_does_not_explain_the_kind_again()
     {
         var guidance = NoteTypes.GuidanceOf(NoteType.Project).WhenToUse;
 
-        Assert.Contains("software", guidance, StringComparison.Ordinal);
-        Assert.Contains("goal", guidance, StringComparison.Ordinal);
+        Assert.DoesNotContain("software", guidance, StringComparison.Ordinal);
+        Assert.DoesNotContain("goal", guidance, StringComparison.Ordinal);
     }
 
     // Rules 6 and 7: saving.
@@ -199,6 +200,61 @@ public class ProjectKindTests
 
         Assert.Equal(expected, list.Notes.Select(note => note.Path.Value));
         Assert.Equal(1, _notes.Lists);
+    }
+
+    // Review finding 3: the overview Engrama writes decides the kind of its project, even when a copy with
+    // another kind sorts before it. The copy is a note of that project, so it is listed with it.
+    [Theory]
+    [InlineData("goal", "project", new[] { "projects/twice/overview-copy.md", "projects/twice/overview.md" })]
+    [InlineData("goal", null, new[] { "projects/twice/notes/x.md", "projects/twice/overview-copy.md", "projects/twice/overview.md" })]
+    [InlineData("software", "project", new string[0])]
+    [InlineData("software", null, new string[0])]
+    public async Task The_kind_comes_from_projects_overview_md_when_a_project_has_several(string kind, string? type, string[] expected)
+    {
+        _notes.Add("projects/twice/overview.md", Overview("Twice", "twice", "goal"));
+        _notes.Add("projects/twice/overview-copy.md", Overview("Twice copy", "twice", "software"));
+        _notes.Add("projects/twice/notes/x.md", "---\ntitle: X\ntype: note\nproject: twice\ncreated: 2026-12-01\n---\n\nx\n");
+
+        var list = ResultAssert.Success(await new ListNotesHandler(_notes).HandleAsync(new(null, type, null, null, null, null, kind), TestContext.Current.CancellationToken));
+
+        Assert.Equal(expected, list.Notes.Select(note => note.Path.Value));
+    }
+
+    [Fact]
+    public async Task An_invalid_overview_md_leaves_the_kind_to_the_next_overview()
+    {
+        _notes.Add("projects/twice/overview.md", "---\ntitle: Twice\ntype: project\n---\n\nNo valid front matter.\n");
+        _notes.Add("projects/twice/overview-copy.md", Overview("Twice copy", "twice", "goal"));
+
+        var list = ResultAssert.Success(await new ListNotesHandler(_notes).HandleAsync(new(null, null, null, null, null, null, "goal"), TestContext.Current.CancellationToken));
+
+        Assert.Equal(["projects/twice/overview-copy.md"], list.Notes.Select(note => note.Path.Value));
+    }
+
+    [Fact]
+    public async Task Without_overview_md_the_first_overview_in_path_order_counts()
+    {
+        _notes.Add("projects/hand/b-overview.md", Overview("Hand", "hand", "software"));
+        _notes.Add("projects/hand/a-overview.md", Overview("Hand", "hand", "goal"));
+
+        var list = ResultAssert.Success(await new ListNotesHandler(_notes).HandleAsync(new(null, null, null, "hand", null, null, "goal"), TestContext.Current.CancellationToken));
+
+        Assert.Equal(["projects/hand/a-overview.md", "projects/hand/b-overview.md"], list.Notes.Select(note => note.Path.Value));
+    }
+
+    // Review finding 4: an overview written by hand without `project` belongs to its folder.
+    [Theory]
+    [InlineData("project", new[] { "projects/noproj/overview.md" })]
+    [InlineData(null, new[] { "projects/noproj/notes/x.md", "projects/noproj/overview.md" })]
+    public async Task An_overview_without_a_project_field_belongs_to_its_folder(string? type, string[] expected)
+    {
+        _notes.Add("projects/noproj/overview.md", "---\ntitle: No project\ntype: project\nkind: goal\ncreated: 2026-12-01\n---\n\nBody\n");
+        _notes.Add("projects/noproj/notes/x.md", "---\ntitle: X\ntype: note\nproject: noproj\ncreated: 2026-12-01\n---\n\nx\n");
+        _notes.Add("notes/loose.md", "---\ntitle: Loose\ntype: note\ncreated: 2026-12-01\n---\n\nx\n");
+
+        var list = ResultAssert.Success(await new ListNotesHandler(_notes).HandleAsync(new(null, type, null, null, null, null, "goal"), TestContext.Current.CancellationToken));
+
+        Assert.Equal(expected, list.Notes.Select(note => note.Path.Value));
     }
 
     [Fact]
