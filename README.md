@@ -173,7 +173,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - [x] Plan and spec notes, with specs stored inside their plan (ADR-007)
 - [x] Server instructions that say when to use each note type
 - [x] A `reference` note type for how a system, domain or API works
-- [ ] Links between notes by title (`[[Note title]]`), with warnings for broken links
+- [ ] Links between notes, written by title (`[[Note title]]`) and stored by path so that they also work in Obsidian (ADR-008)
 - [ ] Backlinks in `read_note`
 - [ ] Related notes suggested when saving
 - [ ] Separate knowledge bases, one server instance per base (e.g. `work` and `personal`)
