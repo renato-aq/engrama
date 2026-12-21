@@ -10,13 +10,14 @@ public sealed class NoteMetadata
     public const int MaxTitleLength = 200;
 
     private NoteMetadata(
-        string title, NoteType type, IReadOnlyList<string> tags, string? project, string? plan, DateOnly created)
+        string title, NoteType type, IReadOnlyList<string> tags, string? project, string? plan, ProjectKind? kind, DateOnly created)
     {
         Title = title;
         Type = type;
         Tags = tags;
         Project = project;
         Plan = plan;
+        Kind = kind;
         Created = created;
     }
 
@@ -40,6 +41,17 @@ public sealed class NoteMetadata
     /// </summary>
     public string? Plan { get; }
 
+    /// <summary>
+    /// The kind written in the overview of a project, or null when the field is absent, which means
+    /// <see cref="ProjectKinds.Default"/>. Null for every other type (ADR-010).
+    /// </summary>
+    public ProjectKind? Kind { get; }
+
+    /// <summary>
+    /// The kind of the project this overview describes, the default when the field is absent.
+    /// </summary>
+    public ProjectKind ProjectKind => Kind ?? ProjectKinds.Default;
+
     public DateOnly Created { get; }
 
     public static Result<NoteMetadata> Create(
@@ -48,10 +60,11 @@ public sealed class NoteMetadata
         IEnumerable<string>? tags,
         string? project,
         string? plan,
-        DateOnly created)
+        DateOnly created,
+        string? kind = null)
     {
         var problems = new List<string>();
-        var metadata = Validate(title, type, tags, project, plan, created, problems);
+        var metadata = Validate(title, type, tags, project, plan, kind, created, problems);
 
         return problems.Count > 0 ? Failure.Invalid(problems) : metadata;
     }
@@ -66,6 +79,7 @@ public sealed class NoteMetadata
         IEnumerable<string>? tags,
         string? project,
         string? plan,
+        string? kind,
         DateOnly created,
         List<string> problems)
     {
@@ -77,7 +91,33 @@ public sealed class NoteMetadata
             ValidateTags(tags, problems),
             ValidateProject(project, problems),
             ValidatePlan(plan, validType ? parsedType : null, problems),
+            ValidateKind(kind, validType ? parsedType : null, problems),
             created);
+    }
+
+    // As for the plan, the type is null when it is not valid, and then only the value itself is checked.
+    private static ProjectKind? ValidateKind(string? kind, NoteType? type, List<string> problems)
+    {
+        kind = kind?.Trim();
+
+        if (string.IsNullOrEmpty(kind))
+        {
+            return null;
+        }
+
+        if (type is { } other && other != NoteType.Project)
+        {
+            problems.Add("`kind` is only for notes of type `project`, where it says what the project is. Omit `kind`.");
+            return null;
+        }
+
+        if (!ProjectKinds.TryParse(kind, out var parsed))
+        {
+            problems.Add($"`kind` has an unknown value. Use one of: {ProjectKinds.Allowed}.");
+            return null;
+        }
+
+        return parsed;
     }
 
     private static string ValidateTitle(string? title, List<string> problems)

@@ -83,7 +83,7 @@ public static class NoteTypes
             "The last resort, only when no other type fits, such as a loose idea or a list.",
             "Ideas for the team offsite"),
         NoteType.Project => new(
-            "The overview of a project, one per project: what it is, the user's role, stack, links and status. Saving it creates the project. Detail about one part of it goes in a reference.",
+            "The overview of a project, one per project: what it is and where it stands. Saving it creates the project. Its kind is software, the default, or goal for a project that is not software, such as a personal goal. Detail about one part of it goes in a reference.",
             "Payments Gateway"),
         NoteType.Plan => new(
             "Work still to do, in several steps: goal, context, steps, risks and the list of its specs. Save it before its specs. The decision behind the work is an adr.",
