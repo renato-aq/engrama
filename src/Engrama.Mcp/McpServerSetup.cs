@@ -136,14 +136,22 @@ internal static class McpServerSetup
 
             """.ReplaceLineEndings("\n"));
 
-        // ADR-010, rules 10 and 11: guidance, not a rule, and one clause when the base has a default kind.
+        // ADR-010, rules 10 and 11: the kind is explained here once, the guidance is not a rule, and the ending
+        // says what to pass, which depends on the default of the base.
         instructions
-            .Append("- A project has a kind: `software`, the default, or `goal`, for a project that is not software, such as a personal goal. ")
-            .Append("Software projects usually hold adr, runbook, incident, snippet and reference notes; goal projects usually hold plan, spec, meeting and note, ")
-            .Append("and study or reference only when they serve that goal. This is guidance, not a rule.");
+            .Append("- A project has a kind: `software`, or `goal` for a project that is not software, such as a personal goal. ")
+            .Append("Any type fits either kind. adr, runbook, incident and snippet are mostly for software projects; ")
+            .Append("in a goal project, a study or reference only when it serves that goal alone. This is guidance, not a rule. ");
         if (knowledgeBase.DefaultProjectKind is { } defaultKind)
         {
-            instructions.Append(CultureInfo.InvariantCulture, $" New projects in this base are `{ProjectKinds.NameOf(defaultKind)}` projects unless the user says otherwise.");
+            var others = Enum.GetValues<ProjectKind>()
+                .Where(kind => kind != defaultKind)
+                .Select(kind => $"`{ProjectKinds.NameOf(kind)}` for a {ProjectKinds.NameOf(kind)} project");
+            instructions.Append(CultureInfo.InvariantCulture, $"In this base `kind` defaults to `{ProjectKinds.NameOf(defaultKind)}`: pass {string.Join(" or ", others)}.");
+        }
+        else
+        {
+            instructions.Append("Omit `kind` for a software project.");
         }
 
         instructions.Append('\n').Append(

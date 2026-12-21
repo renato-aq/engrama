@@ -101,7 +101,9 @@ public sealed class KnowledgeBaseTests : IDisposable
         await CallAsync(client, "save_note", new() { ["title"] = "Run a marathon", ["type"] = "project", ["body"] = "## Goal" });
         await CallAsync(client, "save_note", new() { ["title"] = "Engrama", ["type"] = "project", ["body"] = "## Overview", ["kind"] = "software" });
 
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(client.ServerInstructions!, "New projects in this base are `goal` projects unless the user says otherwise."));
+        Assert.Equal(KindsLine + "In this base `kind` defaults to `goal`: pass `software` for a software project.", KindsLineOf(client));
+        Assert.DoesNotContain("the default", client.ServerInstructions, StringComparison.Ordinal);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(client.ServerInstructions!, "such as a personal goal"));
         Assert.Contains("\nkind: goal\n", File.ReadAllText(Path.Combine(factory.NotesPath, "projects/run-a-marathon/overview.md")), StringComparison.Ordinal);
         Assert.Contains("\nkind: software\n", File.ReadAllText(Path.Combine(factory.NotesPath, "projects/engrama/overview.md")), StringComparison.Ordinal);
     }
@@ -114,8 +116,9 @@ public sealed class KnowledgeBaseTests : IDisposable
 
         await CallAsync(client, "save_note", new() { ["title"] = "Payments", ["type"] = "project", ["body"] = "## Overview" });
 
-        Assert.DoesNotContain("New projects in this base", client.ServerInstructions, StringComparison.Ordinal);
-        Assert.Contains("A project has a kind: `software`, the default, or `goal`", client.ServerInstructions, StringComparison.Ordinal);
+        Assert.Equal(KindsLine + "Omit `kind` for a software project.", KindsLineOf(client));
+        Assert.DoesNotContain("defaults to", client.ServerInstructions, StringComparison.Ordinal);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(client.ServerInstructions!, "such as a personal goal"));
         Assert.Contains("\nkind: software\n", File.ReadAllText(Path.Combine(factory.NotesPath, "projects/payments/overview.md")), StringComparison.Ordinal);
     }
 
@@ -227,6 +230,15 @@ public sealed class KnowledgeBaseTests : IDisposable
 
     private static EngramaFactory Named() =>
         new() { Settings = new Dictionary<string, string?> { ["Engrama:Notes:Name"] = "personal", ["Engrama:Notes:Description"] = Description } };
+
+    // The line on project kinds, up to the ending that depends on the default of the base (ADR-010, rule 11).
+    private const string KindsLine =
+        "- A project has a kind: `software`, or `goal` for a project that is not software, such as a personal goal. "
+        + "Any type fits either kind. adr, runbook, incident and snippet are mostly for software projects; "
+        + "in a goal project, a study or reference only when it serves that goal alone. This is guidance, not a rule. ";
+
+    private static string KindsLineOf(McpClient client) =>
+        Assert.Single(client.ServerInstructions!.Split('\n'), line => line.StartsWith("- A project has a kind", StringComparison.Ordinal));
 
     private KnowledgeBase From(string? name, string? description, string? defaultProjectKind = null) =>
         KnowledgeBase.From(
