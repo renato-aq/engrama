@@ -129,6 +129,9 @@ public class LinkRewriterTests
     [InlineData("| 1 | [[runbooks/deploy|Deploy]] |", "| 1 | [[runbooks/deploy\\|Deploy]] |")]
     [InlineData("See [[Deploy\\|the deploy]].", "See [[runbooks/deploy\\|the deploy]].")]
     [InlineData("| 1 | [[A B]] |", "| 1 | [[notes/a-or-b\\|A B]] |")]
+    [InlineData("> | a | b |\n> |---|---|\n> | 1 | [[Deploy]] |", "> | a | b |\n> |---|---|\n> | 1 | [[runbooks/deploy\\|Deploy]] |")]
+    [InlineData("> | x | [[A B\\|]] |", "> | x | [[notes/a-or-b\\|A B]] |")]
+    [InlineData("See [[A B\\|]].", "See [[notes/a-or-b\\|A B]].")]
     public void Links_in_tables_are_stored_with_an_escaped_pipe(string body, string expected)
     {
         var once = Review(body).Body;

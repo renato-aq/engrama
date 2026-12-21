@@ -92,14 +92,14 @@ public sealed partial record WikiLink(
 
         for (var index = 0; index <= lines.Count; index++)
         {
-            if (index < lines.Count && lines[index].Line.Trim().Length > 0)
+            if (index < lines.Count && Unquoted(lines[index].Line).Trim().Length > 0)
             {
-                rows[index] = lines[index].Line.TrimStart().StartsWith('|');
+                rows[index] = Unquoted(lines[index].Line).StartsWith('|');
                 continue;
             }
 
             var block = Enumerable.Range(blockStart, index - blockStart);
-            if (block.Any(row => DelimiterRow().IsMatch(lines[row].Line)))
+            if (block.Any(row => DelimiterRow().IsMatch(Unquoted(lines[row].Line))))
             {
                 foreach (var row in block)
                 {
@@ -113,16 +113,16 @@ public sealed partial record WikiLink(
         return rows;
     }
 
+    // The line without its indentation and block quote markers, so that a table or a fence inside a quote or
+    // an Obsidian callout counts. A quoted blank line, such as `>`, is blank.
+    private static string Unquoted(string line) => line.TrimStart(' ', '\t', '>');
+
     // A line that opens or closes a fenced code block: three or more backticks or tildes, after any spaces,
     // tabs and block quote markers, so that fences inside list items and quotes count. A backtick fence whose
     // rest of line holds a backtick is inline code instead. Only a marker with nothing after it closes a block.
     private static (char Character, int Length, bool ClosesFence)? FenceOf(string line)
     {
-        var start = 0;
-        while (start < line.Length && line[start] is ' ' or '\t' or '>')
-        {
-            start++;
-        }
+        var start = line.Length - Unquoted(line).Length;
 
         if (start == line.Length || line[start] is not ('`' or '~'))
         {
