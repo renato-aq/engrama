@@ -9,7 +9,8 @@ namespace Engrama.Mcp;
 /// </summary>
 /// <param name="Name">The configured name or, without one, the name recorded in the repository.</param>
 /// <param name="Description">One line that says what belongs in the base.</param>
-internal sealed record KnowledgeBase(string? Name, string? Description)
+/// <param name="DefaultProjectKind">The kind of a new project when the assistant does not say; null when not set (ADR-010).</param>
+internal sealed record KnowledgeBase(string? Name, string? Description, ProjectKind? DefaultProjectKind = null)
 {
     public const int MaxDescriptionLength = 300;
 
@@ -22,6 +23,8 @@ internal sealed record KnowledgeBase(string? Name, string? Description)
         var section = configuration.GetSection("Engrama:Notes");
         var name = section["Name"]?.Trim();
         var description = section["Description"]?.Trim();
+        var defaultKindText = section["DefaultProjectKind"]?.Trim();
+        ProjectKind? defaultKind = null;
         var problems = new List<string>();
 
         if (string.IsNullOrEmpty(name))
@@ -58,12 +61,24 @@ internal sealed record KnowledgeBase(string? Name, string? Description)
             }
         }
 
+        if (!string.IsNullOrEmpty(defaultKindText))
+        {
+            if (ProjectKinds.TryParse(defaultKindText, out var parsedKind))
+            {
+                defaultKind = parsedKind;
+            }
+            else
+            {
+                problems.Add($"Engrama:Notes:DefaultProjectKind must be one of: {ProjectKinds.Allowed}.");
+            }
+        }
+
         if (problems.Count > 0)
         {
             throw new InvalidOperationException("The knowledge base is not configured correctly:\n" + string.Join('\n', problems));
         }
 
-        return new KnowledgeBase(name, description);
+        return new KnowledgeBase(name, description, defaultKind);
     }
 
     public string Title => Name is null ? "Engrama" : $"Engrama: {Name}";

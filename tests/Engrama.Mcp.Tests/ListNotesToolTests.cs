@@ -72,6 +72,27 @@ public sealed class ListNotesToolTests : IAsyncLifetime
         Assert.Contains("study, reference, note, project, plan or spec", schema, StringComparison.Ordinal);
     }
 
+    // ADR-010, rule 12.
+    [Fact]
+    public async Task Filters_by_project_kind()
+    {
+        await CallAsync("save_note", new() { ["title"] = "Run a marathon", ["type"] = "project", ["body"] = "## Goal", ["kind"] = "goal" });
+        await CallAsync("save_note", new() { ["title"] = "Shoes", ["type"] = "note", ["body"] = "x", ["project"] = "run-a-marathon" });
+        await CallAsync("save_note", new() { ["title"] = "Payments", ["type"] = "project", ["body"] = "## Overview" });
+
+        var goals = Text(await CallAsync("list_notes", new() { ["kind"] = "goal" }));
+        var goalProjects = Text(await CallAsync("list_notes", new() { ["kind"] = "goal", ["type"] = "project" }));
+        var unknown = await CallAsync("list_notes", new() { ["kind"] = "personal" });
+
+        Assert.Equal(
+            $"2 notes match.\n\n- projects/run-a-marathon/notes/shoes.md | Shoes | note | {DateTime.Now:yyyy-MM-dd}\n"
+            + $"- projects/run-a-marathon/overview.md | Run a marathon | project | {DateTime.Now:yyyy-MM-dd}",
+            goals);
+        Assert.StartsWith("1 note matches.\n\n- projects/run-a-marathon/overview.md", goalProjects, StringComparison.Ordinal);
+        Assert.True(unknown.IsError);
+        Assert.Contains("`kind` has an unknown value", Text(unknown), StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Says_when_nothing_matches()
     {

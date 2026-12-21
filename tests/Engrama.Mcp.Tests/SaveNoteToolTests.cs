@@ -55,8 +55,30 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
 
             Assert.Contains(guidance.WhenToUse, line, StringComparison.Ordinal);
             Assert.Contains($"Example: \"{guidance.Example}\".", line, StringComparison.Ordinal);
-            Assert.EndsWith($"Sections: {(sections.Count > 0 ? string.Join(", ", sections) : "free-form")}.", line, StringComparison.Ordinal);
+            if (type != NoteType.Project)
+            {
+                Assert.EndsWith($"Sections: {(sections.Count > 0 ? string.Join(", ", sections) : "free-form")}.", line, StringComparison.Ordinal);
+            }
         }
+    }
+
+    [Fact]
+    public async Task Saving_a_kind_with_another_type_is_refused()
+    {
+        var result = await SaveAsync(new() { ["title"] = "Deploy", ["type"] = "runbook", ["body"] = "x", ["kind"] = "goal" });
+
+        Assert.True(result.IsError);
+        Assert.Contains("`kind` is only for notes of type `project`", Text(result), StringComparison.Ordinal);
+    }
+
+    // ADR-010, rule 9: the project line gives the sections of each kind.
+    [Fact]
+    public async Task The_project_line_gives_the_sections_of_each_kind()
+    {
+        Assert.EndsWith(
+            "Sections: software projects: Overview, My role, Stack, Links, Current status; goal projects: Goal, Why it matters, Milestones, Current status, Links.",
+            LineOf("project"),
+            StringComparison.Ordinal);
     }
 
     [Fact]
