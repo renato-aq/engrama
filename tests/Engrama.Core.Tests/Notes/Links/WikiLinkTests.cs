@@ -1,0 +1,119 @@
+using Engrama.Core.Notes.Links;
+using Xunit;
+
+namespace Engrama.Core.Tests.Notes.Links;
+
+// ADR-008, rules 1 to 4.
+public class WikiLinkTests
+{
+    [Fact]
+    public void Finds_links_with_their_position_target_and_shown_text()
+    {
+        const string Body = "See [[Deploy]] and [[ Backup | the backup ]].";
+
+        var links = WikiLink.Extract(Body);
+
+        Assert.Equal(2, links.Count);
+        Assert.Equal(new WikiLink(4, "[[Deploy]]", "Deploy", null), links[0]);
+        Assert.Equal(new WikiLink(19, "[[ Backup | the backup ]]", "Backup", " the backup "), links[1]);
+        Assert.Equal("[[Deploy]]", Body.Substring(links[0].Start, links[0].Length));
+    }
+
+    [Fact]
+    public void The_first_pipe_ends_the_target_and_a_heading_stays_in_it()
+    {
+        var link = Assert.Single(WikiLink.Extract("[[Deploy#Rollback|steps|more]]"));
+
+        Assert.Equal("Deploy#Rollback", link.Target);
+        Assert.Equal("steps|more", link.ShownText);
+    }
+
+    [Theory]
+    [InlineData("[[]]")]
+    [InlineData("[[  ]]")]
+    [InlineData("[[ |shown]]")]
+    [InlineData("[[Deploy\n]]")]
+    [InlineData("[[Deploy")]
+    [InlineData("[Deploy]")]
+    public void Ignores_what_is_not_a_link(string body)
+    {
+        Assert.Empty(WikiLink.Extract(body));
+    }
+
+    [Fact]
+    public void A_blank_shown_text_counts_as_none()
+    {
+        Assert.Null(Assert.Single(WikiLink.Extract("[[Deploy| ]]")).ShownText);
+    }
+
+    [Theory]
+    [InlineData("```\n[[Deploy]]\n```\n[[Backup]]")]
+    [InlineData("~~~markdown\n[[Deploy]]\n~~~\n[[Backup]]")]
+    [InlineData("   ```\n[[Deploy]]\n   ```\n[[Backup]]")]
+    [InlineData("````\n```\n[[Deploy]]\n```\n````\n[[Backup]]")]
+    [InlineData("```\n[[Deploy]]\n~~~\n```\n[[Backup]]")]
+    [InlineData("```\r\n[[Deploy]]\r\n```\r\n[[Backup]]")]
+    public void Skips_fenced_code_blocks(string body)
+    {
+        Assert.Equal(["[[Backup]]"], WikiLink.Extract(body).Select(link => link.Text));
+    }
+
+    [Fact]
+    public void An_unclosed_fence_hides_the_rest_of_the_body()
+    {
+        Assert.Empty(WikiLink.Extract("```\n[[Deploy]]\n\n[[Backup]]"));
+    }
+
+    [Fact]
+    public void A_fence_indented_by_four_spaces_is_not_a_fence()
+    {
+        Assert.Equal(2, WikiLink.Extract("    ```\n[[Deploy]]\n    ```\n[[Backup]]").Count);
+    }
+
+    [Theory]
+    [InlineData("Write `[[Deploy]]` to link, as in [[Backup]].")]
+    [InlineData("Write ``[[Deploy]] ` x`` to link, as in [[Backup]].")]
+    public void Skips_inline_code_spans(string body)
+    {
+        Assert.Equal(["[[Backup]]"], WikiLink.Extract(body).Select(link => link.Text));
+    }
+
+    [Fact]
+    public void An_unclosed_backtick_is_plain_text()
+    {
+        Assert.Equal(["[[Deploy]]"], WikiLink.Extract("A ` and [[Deploy]]").Select(link => link.Text));
+    }
+
+    [Fact]
+    public void The_innermost_link_wins()
+    {
+        var link = Assert.Single(WikiLink.Extract("[[a [[Deploy]]"));
+
+        Assert.Equal("Deploy", link.Target);
+        Assert.Equal(4, link.Start);
+    }
+
+    [Fact]
+    public void A_title_with_closing_brackets_ends_at_the_first_ones()
+    {
+        var link = Assert.Single(WikiLink.Extract("[[Arrays [x]] notes]]"));
+
+        Assert.Equal("Arrays [x", link.Target);
+    }
+
+    [Fact]
+    public void Finds_several_links_on_one_line_and_on_later_lines()
+    {
+        var links = WikiLink.Extract("[[A]][[B]]\n- [[C|c]] `x` [[D]]");
+
+        Assert.Equal(["A", "B", "C", "D"], links.Select(link => link.Target));
+    }
+
+    [Fact]
+    public void An_embed_is_a_link_after_its_exclamation_mark()
+    {
+        var link = Assert.Single(WikiLink.Extract("![[Diagram]]"));
+
+        Assert.Equal(1, link.Start);
+    }
+}

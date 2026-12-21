@@ -1,3 +1,4 @@
+using Engrama.Core.Notes.Links;
 using Engrama.Core.Notes.SaveNote;
 
 namespace Engrama.Core.Notes.UpdateNote;
@@ -6,7 +7,8 @@ public sealed record UpdateNoteCommand(string? Path, string? Content, string? Re
 
 /// <summary>
 /// Replaces the text of an existing note and commits it (ADR-005). The text is stored as received, so
-/// fields of the front matter that Engrama does not know are kept.
+/// fields of the front matter that Engrama does not know are kept, except that the links of the body are
+/// stored by path (ADR-008). The repository is read once.
 /// </summary>
 public sealed class UpdateNoteHandler(INoteRepository notes)
 {
@@ -39,13 +41,23 @@ public sealed class UpdateNoteHandler(INoteRepository notes)
             return Failure.Invalid(problems);
         }
 
-        if (!(await notes.ReadAsync(path!, cancellationToken)).TryGetValue(out var current, out var readFailure))
+        var scanned = await NoteScanner.ScanAsync(notes, cancellationToken);
+        var current = scanned.FirstOrDefault(scannedNote => scannedNote.Path == path);
+
+        // The scan skips what it cannot read, so the repository says why.
+        if (current is null)
         {
-            return readFailure.Kind == FailureKind.NotFound ? NotFound(path!) : readFailure;
+            var read = await notes.ReadAsync(path!, cancellationToken);
+            if (!read.TryGetValue(out var found, out var readFailure))
+            {
+                return readFailure.Kind == FailureKind.NotFound ? NotFound(path!) : readFailure;
+            }
+
+            current = new ScannedNote(found, NoteMarkdown.Parse(found.Content).TryGetValue(out var parsed, out _) ? parsed : null);
         }
 
         // Notes written by hand may have no valid front matter yet. Then there is nothing to keep.
-        if (NoteMarkdown.Parse(current.Content).TryGetValue(out var previous, out _))
+        if (current.Note is { } previous)
         {
             CheckUnchanged(previous.Metadata, note!.Metadata, problems);
             if (problems.Count > 0)
@@ -54,7 +66,14 @@ public sealed class UpdateNoteHandler(INoteRepository notes)
             }
         }
 
-        var updated = await notes.UpdateAsync(path!, content, command.Revision!.Trim(), note!.Metadata.Title, cancellationToken);
+        // Only the body is rewritten: the front matter stays as received, byte for byte.
+        var metadata = note!.Metadata;
+        var catalog = new LinkCatalog([.. scanned.Select(LinkCandidate.Of), new LinkCandidate(path!, metadata.Title, metadata.Project)]);
+        var bodyStart = NoteMarkdown.BodyOffset(content);
+        var body = LinkRewriter.Rewrite(content[bodyStart..], metadata.Project, catalog);
+        content = content[..bodyStart] + body.Body;
+
+        var updated = await notes.UpdateAsync(path!, content, command.Revision!.Trim(), metadata.Title, cancellationToken);
         if (!updated.TryGetValue(out var stored, out var failure))
         {
             return failure.Kind switch
@@ -65,7 +84,12 @@ public sealed class UpdateNoteHandler(INoteRepository notes)
             };
         }
 
-        return new SavedNote(stored.Path, stored.Revision);
+        // A new title may be the one that other notes were waiting for (rule 15). An unchanged one is not news.
+        var waiting = LinkKey.Of(current.Title) == LinkKey.Of(metadata.Title)
+            ? []
+            : SavedNote.WaitingFor(metadata.Title, path!, scanned, catalog);
+
+        return new SavedNote(stored.Path, stored.Revision, body.Links, waiting);
     }
 
     // The path follows from the type, the project and the plan, and moving notes is not supported yet.

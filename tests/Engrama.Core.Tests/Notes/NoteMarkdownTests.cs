@@ -34,6 +34,18 @@ public class NoteMarkdownTests
         Assert.Equal("## Context\n\nText.\n", note.Body);
     }
 
+    [Theory]
+    [InlineData("---\ntitle: A\n---\nBody", 17)]
+    [InlineData("---\r\ntitle: A\r\n---\r\n\r\nBody", 20)]
+    [InlineData("\uFEFF---\ntitle: A\n---  \nBody", 20)]
+    [InlineData("---\ntitle: A\n---", 16)]
+    [InlineData("No front matter", -1)]
+    [InlineData("---\ntitle: A\n", -1)]
+    public void Finds_where_the_body_starts(string markdown, int expected)
+    {
+        Assert.Equal(expected, NoteMarkdown.BodyOffset(markdown));
+    }
+
     [Fact]
     public void Writes_the_documented_format()
     {

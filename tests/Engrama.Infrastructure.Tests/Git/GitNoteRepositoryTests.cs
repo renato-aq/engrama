@@ -1,6 +1,7 @@
 using Engrama.Core;
 using Engrama.Core.Notes.ListNotes;
 using Engrama.Core.Notes.SaveNote;
+using Engrama.Core.Notes.UpdateNote;
 using Xunit;
 using static Engrama.Infrastructure.Tests.Git.TemporaryRepository;
 
@@ -190,6 +191,28 @@ public class GitNoteRepositoryTests
         var paths = await repository.Notes.ListAsync(Token);
 
         Assert.Equal(["a/b/d.md", "a/c.md", "b.md"], paths.Select(path => path.Value));
+    }
+
+    // ADR-008: the commit holds the links by path, not as the assistant wrote them.
+    [Fact]
+    public async Task The_committed_note_holds_the_rewritten_links()
+    {
+        await using var repository = await InitializedAsync();
+        var save = new SaveNoteHandler(repository.Notes, TimeProvider.System);
+        (await save.HandleAsync(new("Payments Gateway", "project", "## Overview", null, null), Token)).Value();
+
+        var saved = (await save.HandleAsync(new("Card refunds", "note", "See [[payments gateway#Links]].", null, null), Token)).Value();
+        var committed = repository.Git("show", $"HEAD:{saved.Path}");
+        var updated = (await new UpdateNoteHandler(repository.Notes).HandleAsync(
+            new(saved.Path.Value, committed.Replace("See", "See [[Card refunds]] and", StringComparison.Ordinal), saved.Revision), Token)).Value();
+
+        Assert.EndsWith("See [[projects/payments-gateway/overview#Links|Payments Gateway]].\n", committed, StringComparison.Ordinal);
+        Assert.EndsWith(
+            "See [[notes/card-refunds|Card refunds]] and [[projects/payments-gateway/overview#Links|Payments Gateway]].\n",
+            repository.Git("show", $"HEAD:{saved.Path}"),
+            StringComparison.Ordinal);
+        Assert.Equal(updated.Revision, (await repository.Notes.ReadAsync(saved.Path, Token)).Value().Revision);
+        Assert.Empty(repository.Git("status", "--porcelain"));
     }
 
     [Fact]
