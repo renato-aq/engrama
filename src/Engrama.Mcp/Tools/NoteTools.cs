@@ -30,7 +30,7 @@ internal sealed class NoteTools(ToolResults results)
         SaveNoteHandler handler,
         [Description("A short, specific title. It names the file, so recurring notes need the date in it.")]
         string title,
-        [Description("One of: adr, runbook, incident, snippet, meeting, study, note, project, plan, spec. A project note creates a project named after its title. A plan note creates a plan named after its title, and a spec note belongs to a plan.")]
+        [Description("One of: adr, runbook, incident, snippet, meeting, study, note, project, plan, spec. Choose it with the server instructions, which say when to use each type; note is the last resort, only when no other type fits. A project note creates a project named after its title. A plan note creates a plan named after its title, and a spec note belongs to a plan.")]
         string type,
         [Description("The content in Markdown, without front matter or a top-level title. Follow the suggested sections of the type.")]
         string body,
