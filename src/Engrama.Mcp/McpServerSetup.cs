@@ -93,6 +93,7 @@ internal static class McpServerSetup
 
     private static string Instructions()
     {
+        // The text ends lines with \n on every platform, whatever the line endings of this file.
         var instructions = new StringBuilder(
             """
             Engrama is the user's personal knowledge base, made of Markdown notes in a Git repository.
@@ -107,16 +108,17 @@ internal static class McpServerSetup
 
             Types: when to use each, an example title and the suggested sections.
 
-            """);
+            """.ReplaceLineEndings("\n"));
 
         foreach (var type in Enum.GetValues<NoteType>())
         {
             var guidance = NoteTypes.GuidanceOf(type);
             var sections = NoteTemplates.SectionsOf(type);
-            instructions.AppendLine(
-                CultureInfo.InvariantCulture,
-                $"- {NoteTypes.NameOf(type)}: {guidance.WhenToUse} Example: \"{guidance.Example}\". "
-                + $"Sections: {(sections.Count > 0 ? string.Join(", ", sections) : "free-form")}.");
+            // Not AppendLine: the line ending would depend on the platform.
+            instructions
+                .Append(CultureInfo.InvariantCulture, $"- {NoteTypes.NameOf(type)}: {guidance.WhenToUse} Example: \"{guidance.Example}\". ")
+                .Append(CultureInfo.InvariantCulture, $"Sections: {(sections.Count > 0 ? string.Join(", ", sections) : "free-form")}.")
+                .Append('\n');
         }
 
         return instructions.ToString();

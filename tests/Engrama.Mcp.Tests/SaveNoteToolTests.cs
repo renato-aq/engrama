@@ -34,27 +34,36 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Contains("\"title\"", tool.JsonSchema.GetRawText(), StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task The_instructions_suggest_the_sections_of_each_type()
+    [Theory]
+    [InlineData("adr", "Status, Context, Decision, Alternatives considered, Consequences")]
+    [InlineData("note", "free-form")]
+    [InlineData("plan", "Goal, Context, Steps, Risks, Specs")]
+    [InlineData("spec", "Goal, Scope, Acceptance criteria, Dependencies")]
+    public async Task The_instructions_suggest_the_sections_of_each_type(string type, string sections)
     {
-        Assert.Contains("Sections: Status, Context, Decision, Alternatives considered, Consequences.\n", _client.ServerInstructions, StringComparison.Ordinal);
-        Assert.Contains("Sections: free-form.\n", _client.ServerInstructions, StringComparison.Ordinal);
-        Assert.Contains("Sections: Goal, Context, Steps, Risks, Specs.\n", _client.ServerInstructions, StringComparison.Ordinal);
-        Assert.Contains("Sections: Goal, Scope, Acceptance criteria, Dependencies.\n", _client.ServerInstructions, StringComparison.Ordinal);
+        Assert.EndsWith($"Sections: {sections}.", LineOf(type), StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task The_instructions_say_when_to_use_every_type_in_one_line_each()
     {
-        var lines = _client.ServerInstructions!.Split('\n');
-
         foreach (var type in Enum.GetValues<NoteType>())
         {
             var guidance = NoteTypes.GuidanceOf(type);
-            var line = Assert.Single(lines, line => line.StartsWith($"- {NoteTypes.NameOf(type)}: ", StringComparison.Ordinal));
+            var sections = NoteTemplates.SectionsOf(type);
+            var line = LineOf(NoteTypes.NameOf(type));
+
             Assert.Contains(guidance.WhenToUse, line, StringComparison.Ordinal);
             Assert.Contains($"Example: \"{guidance.Example}\".", line, StringComparison.Ordinal);
+            Assert.EndsWith($"Sections: {(sections.Count > 0 ? string.Join(", ", sections) : "free-form")}.", line, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public async Task The_instructions_end_every_line_with_a_line_feed()
+    {
+        Assert.DoesNotContain("\r", _client.ServerInstructions, StringComparison.Ordinal);
+        Assert.EndsWith(".\n", _client.ServerInstructions, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -144,6 +153,10 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
 
     private Task<CallToolResult> SaveAsync(Dictionary<string, object?> arguments) =>
         _client.CallToolAsync("save_note", arguments, cancellationToken: TestContext.Current.CancellationToken).AsTask();
+
+    // The line of a type in the server instructions, which must have exactly one.
+    private string LineOf(string type) =>
+        Assert.Single(_client.ServerInstructions!.Split('\n'), line => line.StartsWith($"- {type}: ", StringComparison.Ordinal));
 
     private static string Text(CallToolResult result) => Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
 
