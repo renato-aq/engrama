@@ -177,7 +177,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - [x] A `reference` note type for how a system, domain or API works
 - [x] Links between notes, written by title (`[[Note title]]`) and stored by path so that they also work in Obsidian (ADR-008)
 - [x] Backlinks in `read_note`
-- [ ] Related notes suggested when saving
+- [x] Related notes suggested when saving
 - [x] Separate knowledge bases, one server instance per base, e.g. `work` and `personal` (ADR-009)
 - [ ] Project kinds (`software` and `personal`) with their own overview templates
 
