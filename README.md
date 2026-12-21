@@ -334,7 +334,7 @@ Each server tells the assistant which base it is and what belongs in it, and the
 
 The notes folder is a valid Obsidian vault, and the stored links render as the titles of their notes. Open the folder with **Open folder as vault**, then in **Settings → Files and links**:
 
-- set **New link format** to **Absolute path in vault**, so that links created in Obsidian keep the form Engrama stores. A link by shortest path, such as `[[overview|Payments Gateway]]`, is reported as unresolved the next time Engrama writes the note;
+- set **New link format** to **Absolute path in vault**, so that links created in Obsidian keep the form Engrama stores. The other formats can point elsewhere in Engrama: a relative link with folders, such as `[[runbooks/deploy|Deploy]]` inside a project, is read as a path from the root, so it is reported as unresolved, or points to the note at that path from the root if there is one; and a link by file name alone, such as `[[overview|Payments Gateway]]`, is read as a title, so it may point to a different note than in Obsidian;
 - keep **Use [[Wikilinks]]** and **Automatically update internal links** on, so that a note moved in Obsidian keeps its links. A note moved outside Obsidian breaks the links to it.
 
 A link that is still unresolved appears in Obsidian as a link to a missing note. Clicking it creates an empty file outside Engrama's folders, so create the note through the assistant instead. Engrama ignores the `.obsidian` folder and never commits it; add it to `.gitignore` if you do not want to see it in `git status`.
