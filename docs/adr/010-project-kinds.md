@@ -1,6 +1,6 @@
 # ADR-010: Project kinds
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-21
 
 ## Context
@@ -25,7 +25,7 @@ The forces at play:
 ### The kind of a project
 
 1. **A project has a kind, recorded in the front matter of its overview** as `kind`. It describes what the project is, not who may see it, which is the base's job (ADR-009).
-2. **The set of kinds is closed:** `software` and a second kind for projects that are not software, proposed as `goal` (see open question 1). An unknown value is refused, as an unknown type is. A new kind is added by an ADR, with its template and guidance, as a new type is.
+2. **The set of kinds is closed:** `software`, and `goal` for projects that are not software, such as personal goals. `goal` says what the project is; `personal` would repeat the base of ADR-009 and confuse the two axes. An unknown value is refused, as an unknown type is. A new kind is added by an ADR, with its template and guidance, as a new type is.
 3. **Without the field, the project is `software`.** Every existing overview stays valid, with the meaning it has today.
 4. **The kind lives only in the overview.** The other notes of a project already name it in `project`, and its kind is read from its overview. Copying the kind onto every note would add a field that can drift from the overview.
 5. **`kind` is accepted only on a note of type `project`,** on save and on read, as `plan` is only accepted on a spec ([ADR-007](007-plans-and-specs.md)). Elsewhere it is refused with a message that says so.
@@ -33,19 +33,19 @@ The forces at play:
 ### Saving
 
 6. **`save_note` takes an optional `kind`,** accepted only with the type `project`. Without it, the kind is the default of the base (rule 7). The overview is always saved with its kind written, so that the file says what it is.
-7. **A base may set a default kind for its new projects** with `Engrama:Notes:DefaultProjectKind`, validated like the kind. Without it the default is `software`. The `personal` launch profile of ADR-009 sets it, so that in the personal base the assistant does not have to name the kind of every project, and a goal project there does not get the software template by mistake.
-8. **Changing the kind:** proposed as allowed in `update_note`, because no folder depends on it, unlike `type`, `project`, `plan` and `created` (see open question 3).
+7. **A base may set a default kind for its new projects** with `Engrama:Notes:DefaultProjectKind`, validated at startup like the other settings of ADR-009. Without it the default is `software`. The `personal` launch profile of ADR-009 sets it, so that in the personal base the assistant does not have to name the kind of every project, and a goal project there does not get the software template by mistake.
+8. **`update_note` may change the kind,** because no folder depends on it, unlike `type`, `project`, `plan` and `created`, which stay locked. A project can change nature, such as a side project that becomes a product. An update that removes `kind` from an overview that had it is refused, with a message that says to keep it or write another kind: the project would otherwise turn `software` silently, even in a base whose default is `goal`. An overview that never had the field may stay without it.
 
 ### Templates and guidance
 
-9. **Each kind has its own overview template.** `software` keeps the current one: Overview, My role, Stack, Links, Current status. The other kind gets: Goal, Why it matters, Milestones, Current status, Links.
+9. **Each kind has its own overview template.** `software` keeps the current one: Overview, My role, Stack, Links, Current status. `goal` gets: Goal, Why it matters, Milestones, Current status, Links.
 10. **The server instructions give the project line both sets of sections,** and say which note types usually serve each kind, as guidance, not as a rule:
     - **software projects:** `adr`, `runbook`, `incident`, `snippet` and `reference`, besides the others;
     - **goal projects:** `plan`, `spec`, `meeting`, `note`, and `study` or `reference` when they serve that goal only;
     - `plan`, `spec`, `meeting`, `study` and `note` fit both.
 
     The guidance is not enforced: a goal project may need a runbook, such as the steps to renew a passport, and a software project has meetings. Refusing a note because of the kind of its project would be wrong exactly in those cases, and every save would have to read the overview of its project.
-11. **The base description and the kind say different things, once each.** The first line of the instructions, from the base (ADR-009), says what belongs in the base. The project line says what each kind looks like. When the base has a default kind, one clause says so ("New projects in this base are goal projects unless the user says otherwise"), instead of a second description of the base. Where the two could disagree, the base wins: the kind never makes a note belong in a base whose description excludes it (see open question 6).
+11. **The base description and the kind say different things, once each.** The first line of the instructions, from the base (ADR-009), says what belongs in the base. The project line says what each kind looks like. When the base has a default kind, one clause says so ("New projects in this base are goal projects unless the user says otherwise"), instead of a second description of the base. Where the two could disagree, the base wins: the kind never makes a note belong in a base whose description excludes it. The description of the `personal` launch profile therefore says that general knowledge useful in any project belongs in the work base, and that what serves only a personal goal stays in the personal base, so that the base and the guidance on goal projects agree.
 
 ### Listing
 
@@ -99,7 +99,7 @@ Any text as the kind, such as `hobby`, `health` or `learning`.
 
 ### Negative and risks
 
-- **The assistant still chooses the kind** outside the default of the base, and can choose wrong. The kind can be corrected with `update_note` if open question 3 is accepted.
+- **The assistant still chooses the kind** outside the default of the base, and can choose wrong. The kind can be corrected with `update_note`.
 - **A hand-written note with a `kind` field of its own** stops parsing when its type is not `project`, as happened with `plan` (ADR-007). It is still listed and searched as a note without valid front matter.
 - **The instructions grow** by one set of sections and a few words of guidance.
 - **Plans and specs are shaped for software work.** A spec has acceptance criteria and dependencies; a milestone of a personal goal fits, but loosely.
@@ -111,11 +111,13 @@ Any text as the kind, such as `hobby`, `health` or `learning`.
 - Watch how personal projects are written for a while. If progress is recorded again and again in loose notes, consider a dated review note type (a check-in with what was done, what blocked and what comes next), in its own ADR.
 - Areas, in their own ADR, when the user wants them.
 
-## Open questions
+## Decided with the user
 
-1. **The name of the second kind.** `personal`, as proposed, or another name? *Recommendation:* `goal`. `personal` repeats the base of ADR-009 and confuses the two axes: "a personal project in the personal base" says the same word twice, and a personal software side project would be ambiguous. `goal` says what the project is.
-2. **A default kind per base.** Should `Engrama:Notes:DefaultProjectKind` exist, or should the assistant always pass the kind? *Recommendation:* the setting, set by the `personal` launch profile, with the kind always written in the overview (rules 6 and 7).
-3. **Can `update_note` change the kind?** The proposal locks it like `type`, `project`, `plan` and `created`. *Recommendation:* allow it. Those are locked because the folder of the note depends on them; no folder depends on the kind, and a project can change nature, such as a side project that becomes a product.
-4. **Guidance or rule for the note types of each kind.** *Recommendation:* guidance only (rule 10), for the reasons given there.
-5. **Where the `kind` filter applies.** *Recommendation:* `list_notes` only, returning the notes of the projects of that kind (rule 12); add it to `search_notes` when it is missed.
-6. **Studies and references for a personal goal.** The `personal` profile's description says that general knowledge, such as studies and references, belongs in the work base. A study made for a personal goal, such as marathon training zones, is personal. *Recommendation:* reword that description to "General knowledge useful in any project belongs in the work base; what serves only a personal goal stays here", so that the base and the kind guidance agree.
+On 2026-12-21 the user answered the open questions of the proposal:
+
+1. **The second kind is `goal`** (rule 2).
+2. **A base has a default kind,** `Engrama:Notes:DefaultProjectKind`, set to `goal` by the `personal` launch profile, and the kind is always written in the overview (rules 6 and 7).
+3. **`update_note` may change the kind** (rule 8).
+4. **The note types of each kind are guidance only,** not enforced (rule 10).
+5. **The `kind` filter is on `list_notes` only** for now (rule 12).
+6. **The description of the personal base is reworded:** general knowledge useful in any project belongs in the work base; what serves only a personal goal stays in the personal base (rule 11).
