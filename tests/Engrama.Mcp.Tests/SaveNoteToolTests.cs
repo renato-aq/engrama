@@ -83,6 +83,7 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
 
         Assert.Contains("\"plan\"", schema, StringComparison.Ordinal);
         Assert.Contains("plan, spec", schema, StringComparison.Ordinal);
+        Assert.Contains("study, reference, note", schema, StringComparison.Ordinal);
         Assert.Contains("or without a project when project is omitted", schema, StringComparison.Ordinal);
         Assert.Contains("001 Create the DbContext", tool.Description, StringComparison.Ordinal);
         Assert.Contains("server instructions, which say when to use each type; note is the last resort", schema, StringComparison.Ordinal);
@@ -105,6 +106,22 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Contains("The existing plans of the project `dirf` are: `migracao-para-ef-core`.", Text(missing), StringComparison.Ordinal);
         Assert.True(withoutPlan.IsError);
         Assert.Contains("`plan` is required", Text(withoutPlan), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Saves_references_with_and_without_a_project()
+    {
+        await SaveAsync(new() { ["title"] = "dirf", ["type"] = "project", ["body"] = "## Overview" });
+
+        var inProject = await SaveAsync(new() { ["title"] = "DirfApp front-end architecture", ["type"] = "reference", ["body"] = "## Summary", ["project"] = "dirf" });
+        var general = await SaveAsync(new() { ["title"] = "OAuth 2.0 authorization code flow", ["type"] = "reference", ["body"] = "## Summary" });
+
+        Assert.Contains("`projects/dirf/references/dirfapp-front-end-architecture.md`", Text(inProject), StringComparison.Ordinal);
+        Assert.Contains("`references/oauth-2-0-authorization-code-flow.md`", Text(general), StringComparison.Ordinal);
+        Assert.True(File.Exists(Path.Combine(_factory.NotesPath, "references/oauth-2-0-authorization-code-flow.md")));
+        Assert.Equal(
+            "Add references/oauth-2-0-authorization-code-flow.md\nAdd projects/dirf/references/dirfapp-front-end-architecture.md\nAdd projects/dirf/overview.md\n",
+            _factory.Git("log", "--format=%s"));
     }
 
     [Fact]

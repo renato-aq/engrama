@@ -31,6 +31,17 @@ public sealed class SearchNotesToolTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Filters_by_reference_type()
+    {
+        await CallAsync("save_note", new() { ["title"] = "Ledger tables", ["type"] = "reference", ["body"] = "The ledger has entries and accounts." });
+        await CallAsync("save_note", new() { ["title"] = "Ledger backup", ["type"] = "runbook", ["body"] = "Back up the ledger." });
+
+        var text = Text(await CallAsync("search_notes", new() { ["query"] = "ledger", ["type"] = "reference" }));
+
+        Assert.StartsWith("1 note matches.\n\n1. references/ledger-tables.md | Ledger tables | reference", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Filters_by_plan_and_project()
     {
         await CallAsync("save_note", new() { ["title"] = "dirf", ["type"] = "project", ["body"] = "## Overview" });
