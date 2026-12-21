@@ -53,7 +53,10 @@ internal static class McpServerSetup
         return services;
     }
 
-    /// <param name="home">The user's home folder, which replaces a leading <c>~</c>.</param>
+    /// <param name="home">
+    /// The user's home folder, which replaces a leading <c>~</c>. It is empty where the user has no home folder,
+    /// such as in some containers, and then a path that starts with <c>~</c> is a configuration error.
+    /// </param>
     internal static NoteRepositoryOptions NoteRepositoryOptionsFrom(IConfiguration configuration, string home)
     {
         var section = configuration.GetSection("Engrama:Notes");
@@ -66,7 +69,16 @@ internal static class McpServerSetup
 
         if (path == "~" || path.StartsWith("~/", StringComparison.Ordinal))
         {
-            path = home + path[1..];
+            // Without this check, ~/engrama-notes would silently become /engrama-notes.
+            if (string.IsNullOrWhiteSpace(home))
+            {
+                throw new InvalidOperationException(
+                    $"The notes path `{path}` starts with `~`, but the user has no home folder. Set "
+                    + "Engrama:Notes:Path to a full path, for example with the environment variable "
+                    + "Engrama__Notes__Path.");
+            }
+
+            path = Path.Join(home, path[1..].TrimStart('/'));
         }
 
         var defaults = new NoteRepositoryOptions { Path = path };
