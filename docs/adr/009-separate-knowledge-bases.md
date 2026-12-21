@@ -1,7 +1,7 @@
 # ADR-009: Separate knowledge bases
 
-- **Status:** Proposed
-- **Date:** 2026-12-20
+- **Status:** Accepted
+- **Date:** 2026-12-20, accepted 2026-12-21
 
 ## Context
 
@@ -29,23 +29,32 @@ The forces at play:
 2. **The base has an optional name and description.** `Engrama:Notes:Name` is a lowercase slug, such as `work` or `personal`, validated like a project name. `Engrama:Notes:Description` is one line of up to 300 characters that says what belongs in the base. They are optional, so a single unnamed base keeps working as today.
 3. **The server tells the assistant which base it is.** When a name is set:
    - the server info title becomes `Engrama: <name>`. The server info name stays `engrama`, because it names the implementation;
-   - the server instructions start with a line such as: "This is the `personal` knowledge base: personal goals and private matters. Save here only notes that belong to it. If a note belongs elsewhere, do not save it here: say so to the user."
+   - the server instructions start with a line such as: "This is the `personal` knowledge base: personal goals and private matters. Save here only notes that belong to it. If a note does not belong here, do not save it: tell the user that it belongs in another knowledge base."
 
 ### Clients
 
 4. **Clients register each server under its own name,** such as `engrama-work` on `http://localhost:5180/mcp` and `engrama-personal` on `http://localhost:5181/mcp` in Claude Code. The client prefixes the tools with that name, so the assistant calls `mcp__engrama-personal__save_note` or `mcp__engrama-work__save_note`.
-5. **Connected to both,** the assistant chooses by the instructions of each server, and the description is what makes that choice reliable. Connected to one, it can only save to that one. The instruction above tells it not to save there a note that does not belong.
+5. **Connected to both,** the assistant chooses by the instructions of each server, and the description is what makes that choice reliable. Connected to one, it can only save to that one. The instruction above tells it to refuse a note that does not belong there and to tell the user.
 
 ### Ports and processes
 
-6. **The port comes from the launch profile,** as today. The existing `http` profile keeps `http://localhost:5180` for the default base. A second profile, `personal`, uses `http://localhost:5181` and sets `Engrama__Notes__Name` and `Engrama__Notes__Path`. It is started with `dotnet run --project src/Engrama.Mcp --launch-profile personal`. `ASPNETCORE_URLS` or `--urls` still override the port, for running the server outside `dotnet run`.
+6. **The port comes from the launch profile,** as today. The existing `http` profile keeps `http://localhost:5180` for the default base. A second profile, `personal`, uses `http://localhost:5181` and sets `Engrama__Notes__Name`, but not the path: the user supplies `Engrama__Notes__Path` from the environment, as in `Engrama__Notes__Path=~/engrama-notes-personal dotnet run --project src/Engrama.Mcp --launch-profile personal`. A profile with a fixed path would create a repository in the user's home folder the first time anyone ran it. Without a path, the profile fails at startup by rule 10 and creates nothing. `ASPNETCORE_URLS` or `--urls` still override the port, for running the server outside `dotnet run`.
 7. **The Aspire AppHost starts one instance:** the default base. It exists to develop and run the whole stack (ADR-003). Starting the personal base with it would put private notes into every development session. The personal base is started on its own when it is used.
 
 ### Folders
 
 8. **A name does not change the default folder.** An unnamed or named server without `Engrama:Notes:Path` uses `~/engrama-notes`. Deriving `~/engrama-notes-<name>` was rejected: naming the existing work base `work` would silently start an empty repository in a new folder. Every base other than the default must set its path.
 9. **Two processes cannot share a repository.** At startup the server takes an exclusive lock on a file inside the repository's `.git` folder and holds it until it stops. A second server on the same folder fails to start, with a message naming the folder. A lock held by the operating system is released when the process dies, so a crash leaves no stale lock.
-10. **A repository records the name of its base.** The first named server to open a repository stores its name in the repository's local Git configuration, under `engrama.base`. A named server refuses to start on a repository recorded with another name. An unnamed server adopts the recorded name. Without this rule, a `personal` server misconfigured with the work folder would write private notes into the work history while the work server was stopped, and the lock alone would not detect it.
+10. **A repository records the name of its base in a committed file,** so that the protection survives clones and restored backups.
+    - **The file** is `.engrama.yml` at the root of the repository. It holds one field, `base: <name>`, after a comment line that says what the file is for. Blank lines and lines that start with `#` are ignored.
+    - **Engrama writes it.** The first named server to open a repository without the file writes it and commits it on its own, as Engrama (ADR-005), with the subject `Add .engrama.yml`.
+    - **It records a name only into a folder set explicitly** with `Engrama:Notes:Path`. A named server that falls back to the default folder, where no name is recorded yet, refuses to start and asks for the path. Otherwise a `personal` server started without a path would claim the work repository while the work server was stopped.
+    - **A named server refuses a repository recorded with another name,** with a message naming both. The same name is accepted.
+    - **An unnamed server adopts the recorded name,** and shows it in its server info and instructions as if it had been configured.
+    - **No tool can reach the file.** `NotePath` refuses every path segment that starts with a dot and every path that does not end in `.md`, so `read_note` and `update_note` refuse `.engrama.yml`, and `save_note` never produces such a path. Listing only enumerates `.md` files, skips hidden files and validates each path with `NotePath`, so `list_notes` and `search_notes` never return it.
+    - **If the user changes it by hand,** the file in the working tree is what counts. Another valid name is taken as a deliberate rename. A file that does not hold exactly one valid `base` line stops the server, with a message that names the file and says to restore it with Git or fix it. A deleted file removes the protection until a named server records the name again.
+
+    Without this rule, a `personal` server misconfigured with the work folder would write private notes into the work history while the work server was stopped, and the lock alone would not detect it.
 
 Without rule 9, two processes on one repository would each hold their own write lock, so nothing would serialize their writes:
 
@@ -108,7 +117,8 @@ A `private: true` field, with tools that hide private notes from some clients.
 - **Two processes and two ports to run.** The personal base is not started by Aspire and must be started on its own.
 - **The assistant can still save to the wrong base** when it is connected to both, or when a note's place is unclear. The description reduces this but does not prevent it, and a mistake stays in the history.
 - **No links or related notes across bases.** This is why general knowledge stays in the work base.
-- **The base name lives in the local Git configuration,** so a clone of the repository does not carry it. The first named server to open the clone records it again.
+- **The base name is a file in the history.** `.engrama.yml` adds one commit to each named repository. Anyone with write access to the folder can edit or delete it: a malformed file stops the server, and a deleted one removes the protection until a named server records the name again.
+- **Naming the default base needs its path once.** The first time a name is recorded in `~/engrama-notes`, the path must be set explicitly. Afterwards the name is found in the file.
 - **Phase 2 has to keep the bases apart in the index.** Each base needs its own index database and worker. A shared index would undo this isolation.
 
 ### Follow-up work
@@ -119,10 +129,12 @@ A `private: true` field, with tools that hide private notes from some clients.
 - Give each base its own index and worker in Phase 2.
 - Replace one process per base with several bases in one authenticated server in Phase 7. The name becomes the base's identifier there, so configurations stay compatible.
 
-## Open questions
+## Decided with the user
 
-1. **Default folder.** Confirm that a name does not change the default folder, so every base other than the default must set `Engrama:Notes:Path`.
-2. **Where the name is recorded.** In the local Git configuration (`engrama.base`), which a clone does not carry, or in a committed hidden file, which travels with clones and backups but adds a file to the history?
-3. **A note that does not belong.** Should the assistant refuse to save it and tell the user, as proposed, or save it and warn?
-4. **Aspire.** Confirm that the AppHost starts only the default base.
-5. **Port.** Is `5181` right for the personal base?
+On 2026-12-21 the user answered the open questions of the proposal:
+
+1. **Default folder:** a name does not change the default folder. Every base other than the default sets `Engrama:Notes:Path` (rule 8).
+2. **Where the name is recorded:** in a committed file, not in the local Git configuration, so that the protection survives clones and restored backups (rule 10).
+3. **A note that does not belong:** the assistant refuses to save it and tells the user (rules 3 and 5).
+4. **Aspire:** the AppHost starts only the default base (rule 7).
+5. **Port:** `5181` for the personal base (rule 6).
