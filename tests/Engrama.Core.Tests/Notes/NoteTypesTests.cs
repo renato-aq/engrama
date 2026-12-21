@@ -62,6 +62,21 @@ public class NoteTypesTests
         Assert.Contains("Proposed", NoteTemplates.For(NoteType.Adr), StringComparison.Ordinal);
     }
 
+    // A vendor API or a standard the user consults is a reference, even though it comes from outside;
+    // a study is general knowledge the user learned and wrote up.
+    [Fact]
+    public void Reference_and_study_are_told_apart_by_what_the_note_is_for_not_by_where_it_comes_from()
+    {
+        var reference = NoteTypes.GuidanceOf(NoteType.Reference).WhenToUse;
+        var study = NoteTypes.GuidanceOf(NoteType.Study).WhenToUse;
+
+        Assert.Contains("vendor APIs or standards the user consults", reference, StringComparison.Ordinal);
+        Assert.Contains("general knowledge the user learned and wrote up is a study", reference, StringComparison.Ordinal);
+        Assert.DoesNotContain("outside source", reference, StringComparison.Ordinal);
+        Assert.StartsWith("General knowledge the user learned", study, StringComparison.Ordinal);
+        Assert.Contains("vendor API or standard is a reference", study, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_reference_comes_after_the_specific_knowledge_types_and_before_note()
     {
