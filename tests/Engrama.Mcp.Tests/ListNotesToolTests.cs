@@ -34,6 +34,17 @@ public sealed class ListNotesToolTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Filters_by_reference_type()
+    {
+        await CallAsync("save_note", new() { ["title"] = "Ledger tables", ["type"] = "reference", ["body"] = "## Summary" });
+        await CallAsync("save_note", new() { ["title"] = "Deploy", ["type"] = "runbook", ["body"] = "Steps" });
+
+        var text = Text(await CallAsync("list_notes", new() { ["type"] = "reference" }));
+
+        Assert.Equal($"1 note matches.\n\n- references/ledger-tables.md | Ledger tables | reference | {DateTime.Now:yyyy-MM-dd}", text);
+    }
+
+    [Fact]
     public async Task Filters_by_plan()
     {
         await CallAsync("save_note", new() { ["title"] = "Learn RAG", ["type"] = "plan", ["body"] = "## Goal" });
@@ -58,7 +69,7 @@ public sealed class ListNotesToolTests : IAsyncLifetime
 
         Assert.Contains("\"plan\"", schema, StringComparison.Ordinal);
         Assert.Contains("Only the plan with this folder name and its specs", schema, StringComparison.Ordinal);
-        Assert.Contains("note, project, plan or spec", schema, StringComparison.Ordinal);
+        Assert.Contains("study, reference, note, project, plan or spec", schema, StringComparison.Ordinal);
     }
 
     [Fact]
