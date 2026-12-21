@@ -23,3 +23,4 @@ Each ADR is a short Markdown file named `NNN-short-title.md`, with these section
 | [007](007-plans-and-specs.md) | Plans and specs | Accepted |
 | [008](008-links-between-notes.md) | Links between notes | Accepted |
 | [009](009-separate-knowledge-bases.md) | Separate knowledge bases | Accepted |
+| [010](010-project-kinds.md) | Project kinds | Proposed |
