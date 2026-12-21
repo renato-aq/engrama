@@ -1,4 +1,5 @@
 using Engrama.Core.Notes.Links;
+using Engrama.Core.Notes.Related;
 
 namespace Engrama.Core.Notes.SaveNote;
 
@@ -8,7 +9,9 @@ public sealed record SaveNoteCommand(
 /// <param name="Revision">The revision of the stored content, links rewritten.</param>
 /// <param name="Links">What happened to the links of the note (ADR-008, rule 14).</param>
 /// <param name="Waiting">Other notes with links that writing them again would point to this note (rule 15).</param>
-public sealed record SavedNote(NotePath Path, string Revision, LinkReport Links, IReadOnlyList<NotePath> Waiting)
+/// <param name="Related">Existing notes most like this one, that it does not link to yet (ADR-008).</param>
+public sealed record SavedNote(
+    NotePath Path, string Revision, LinkReport Links, IReadOnlyList<NotePath> Waiting, IReadOnlyList<RelatedNote> Related)
 {
     /// <summary>
     /// The notes, other than <paramref name="self"/>, with a link that now resolves to it, each with its own
@@ -28,7 +31,7 @@ public sealed record SavedNote(NotePath Path, string Revision, LinkReport Links,
 /// Creates a note in the folder of its type and project, and commits it (ADR-005). A spec goes inside the
 /// folder of its plan (ADR-007). Links are stored by path (ADR-008). The repository is read once.
 /// </summary>
-public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time)
+public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IRelatedNotes related)
 {
     public const int MaxBodyLength = 100_000;
 
@@ -81,7 +84,12 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time)
             return failure.Kind == FailureKind.Conflict ? TitleTaken(path) : failure;
         }
 
-        return new SavedNote(stored.Path, stored.Revision, body.Links, SavedNote.WaitingFor(path, scanned, catalog));
+        return new SavedNote(
+            stored.Path,
+            stored.Revision,
+            body.Links,
+            SavedNote.WaitingFor(path, scanned, catalog),
+            await RelatedNotesFinder.FindAsync(related, stored.Path, metadata, body.Body, scanned, cancellationToken));
     }
 
     /// <summary>

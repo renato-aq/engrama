@@ -1,5 +1,6 @@
 using Engrama.Core;
 using Engrama.Core.Notes.ListNotes;
+using Engrama.Core.Notes.Related;
 using Engrama.Core.Notes.SaveNote;
 using Engrama.Core.Notes.UpdateNote;
 using Xunit;
@@ -198,12 +199,12 @@ public class GitNoteRepositoryTests
     public async Task The_committed_note_holds_the_rewritten_links()
     {
         await using var repository = await InitializedAsync();
-        var save = new SaveNoteHandler(repository.Notes, TimeProvider.System);
+        var save = new SaveNoteHandler(repository.Notes, TimeProvider.System, new KeywordRelatedNotes());
         (await save.HandleAsync(new("Payments Gateway", "project", "## Overview", null, null), Token)).Value();
 
         var saved = (await save.HandleAsync(new("Card refunds", "note", "See [[payments gateway#Links]].", null, null), Token)).Value();
         var committed = repository.Git("show", $"HEAD:{saved.Path}");
-        var updated = (await new UpdateNoteHandler(repository.Notes).HandleAsync(
+        var updated = (await new UpdateNoteHandler(repository.Notes, new KeywordRelatedNotes()).HandleAsync(
             new(saved.Path.Value, committed.Replace("See", "See [[Card refunds]] and", StringComparison.Ordinal), saved.Revision), Token)).Value();
 
         Assert.EndsWith("See [[projects/payments-gateway/overview#Links|Payments Gateway]].\n", committed, StringComparison.Ordinal);
@@ -219,7 +220,7 @@ public class GitNoteRepositoryTests
     public async Task References_are_committed_in_their_folder_with_and_without_a_project()
     {
         await using var repository = await InitializedAsync();
-        var save = new SaveNoteHandler(repository.Notes, TimeProvider.System);
+        var save = new SaveNoteHandler(repository.Notes, TimeProvider.System, new KeywordRelatedNotes());
 
         (await save.HandleAsync(new("dirf", "project", "## Overview", null, null), Token)).Value();
         (await save.HandleAsync(new("DirfApp front-end architecture", "reference", "## Summary", null, "dirf"), Token)).Value();
@@ -242,7 +243,7 @@ public class GitNoteRepositoryTests
     public async Task Plans_and_specs_are_committed_in_nested_folders_and_listed_together()
     {
         await using var repository = await InitializedAsync();
-        var save = new SaveNoteHandler(repository.Notes, TimeProvider.System);
+        var save = new SaveNoteHandler(repository.Notes, TimeProvider.System, new KeywordRelatedNotes());
 
         (await save.HandleAsync(new("dirf", "project", "## Overview", null, null), Token)).Value();
         (await save.HandleAsync(new("Migração para EF Core", "plan", "## Goal", null, "dirf"), Token)).Value();

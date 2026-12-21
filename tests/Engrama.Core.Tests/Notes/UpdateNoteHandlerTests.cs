@@ -1,3 +1,4 @@
+using Engrama.Core.Notes.Related;
 using Engrama.Core.Notes.UpdateNote;
 using Engrama.Core.Tests.Fakes;
 using Xunit;
@@ -143,5 +144,5 @@ public class UpdateNoteHandlerTests
     }
 
     private Task<Result<Engrama.Core.Notes.SaveNote.SavedNote>> UpdateAsync(string path, string content, string revision) =>
-        new UpdateNoteHandler(_notes).HandleAsync(new UpdateNoteCommand(path, content, revision), TestContext.Current.CancellationToken);
+        new UpdateNoteHandler(_notes, new KeywordRelatedNotes()).HandleAsync(new UpdateNoteCommand(path, content, revision), TestContext.Current.CancellationToken);
 }

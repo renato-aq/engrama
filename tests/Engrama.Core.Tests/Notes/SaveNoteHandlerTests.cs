@@ -1,4 +1,5 @@
 using Engrama.Core.Notes;
+using Engrama.Core.Notes.Related;
 using Engrama.Core.Notes.SaveNote;
 using Engrama.Core.Tests.Fakes;
 using Xunit;
@@ -12,7 +13,7 @@ public class SaveNoteHandlerTests
 
     public SaveNoteHandlerTests()
     {
-        _handler = new SaveNoteHandler(_notes, new FixedTimeProvider(new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.Zero)));
+        _handler = new SaveNoteHandler(_notes, new FixedTimeProvider(new DateTimeOffset(2026, 12, 8, 10, 0, 0, TimeSpan.Zero)), new KeywordRelatedNotes());
     }
 
     [Fact]
