@@ -269,6 +269,23 @@ public class GitNoteRepositoryTests
         Assert.Empty(repository.Git("status", "--porcelain"));
     }
 
+    // A message larger than a pipe buffer cannot be written before git, stopped by the hook, exits without
+    // reading it: the broken pipe of the CI failure, every time instead of by chance.
+    [Fact]
+    public async Task A_rejected_commit_with_a_message_git_never_reads_fails_as_git_and_restores_the_note()
+    {
+        await using var repository = await InitializedAsync();
+        var created = (await repository.Notes.CreateAsync(PathOf("notes/a.md"), "v1", "A", Token)).Value();
+        RejectCommits(repository);
+        var title = new string('a', 1 << 20);
+
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => repository.Notes.UpdateAsync(created.Path, "v2", created.Revision, title, Token));
+
+        Assert.Contains("failed with exit code 1", exception.Message, StringComparison.Ordinal);
+        Assert.Equal("v1", repository.Read("notes/a.md"));
+    }
+
     private static void RejectCommits(TemporaryRepository repository)
     {
         var hook = Path.Combine(repository.Root, ".git", "hooks", "pre-commit");

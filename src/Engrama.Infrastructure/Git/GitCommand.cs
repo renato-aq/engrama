@@ -45,12 +45,7 @@ internal sealed class GitCommand(string workingDirectory, NoteRepositoryOptions 
 
         try
         {
-            if (input is not null)
-            {
-                await process.StandardInput.WriteAsync(input.AsMemory(), timeout.Token);
-            }
-
-            process.StandardInput.Close();
+            await WriteInputAsync(process, input, timeout.Token);
             await process.WaitForExitAsync(timeout.Token);
         }
         catch (OperationCanceledException)
@@ -73,6 +68,33 @@ internal sealed class GitCommand(string workingDirectory, NoteRepositoryOptions 
         }
 
         return await output;
+    }
+
+    // Git may exit without reading its input, as `commit --file=-` does when a hook rejects the commit. Writing
+    // to the closed pipe then fails, and that must not hide how git ended: the exit code decides, after the
+    // exit, as for any other command. A git that succeeded without the input is a success.
+    private static async Task WriteInputAsync(Process process, string? input, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (input is not null)
+            {
+                await process.StandardInput.WriteAsync(input.AsMemory(), cancellationToken);
+            }
+
+            process.StandardInput.Close();
+        }
+        catch (IOException)
+        {
+            try
+            {
+                process.StandardInput.Dispose();
+            }
+            catch (IOException)
+            {
+                // The buffered input cannot be flushed into a pipe that git closed. Nothing is left to do.
+            }
+        }
     }
 
     private static Process Start(ProcessStartInfo startInfo)
