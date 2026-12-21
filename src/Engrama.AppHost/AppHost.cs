@@ -19,9 +19,10 @@ var mcp = builder.AddDotnetProject("mcp", "../Engrama.Mcp/Engrama.Mcp.csproj")
     .WaitFor(database)
     .WithHttpHealthCheck("/health");
 
-// The MCP server owns the defaults, so each setting is passed on only when it is set. The name and the
-// description of the knowledge base are configuration of every start: only the name is recorded (ADR-009).
-foreach (var setting in new[] { "Path", "Name", "Description" })
+// The MCP server owns the defaults, so each setting is passed on only when it is set. The name, the
+// description and the default project kind of the knowledge base are configuration of every start: only the
+// name is recorded (ADR-009, ADR-010).
+foreach (var setting in new[] { "Path", "Name", "Description", "DefaultProjectKind" })
 {
     var value = builder.Configuration[$"Engrama:Notes:{setting}"];
     if (!string.IsNullOrWhiteSpace(value))
