@@ -5,7 +5,7 @@
 **A self-hosted second brain for AI assistants.**
 Your Markdown notes, searchable by keyword and by meaning, available in every MCP client.
 
-![Status](https://img.shields.io/badge/status-phase%201-blue)
+![Status](https://img.shields.io/badge/status-phase%201.5-blue)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4)
 ![MCP](https://img.shields.io/badge/protocol-MCP-black)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-336791)
@@ -143,7 +143,7 @@ Built-in templates cover **project overviews**, **ADRs**, **runbooks**, **incide
 
 ## Roadmap
 
-Each phase ships something usable *and* teaches one RAG or architecture concept. Tasks are tracked in Ocara, with one epic per phase.
+Each phase ships something usable *and* teaches one RAG or architecture concept.
 
 ### Phase 0 — Foundations
 *Goal: a clean, documented starting point.*
@@ -163,9 +163,21 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - [x] `save_note`, `read_note`, `update_note`, `list_notes`, `search_notes` (keyword only)
 - [x] Notes stored and committed to a local Git repository
 - [x] Note templates and front matter validation
-- [ ] Connected and used daily from Claude Code
+- [x] Connected and used daily from Claude Code
 
 **Exit criteria:** I can save and find notes from Claude Code without leaving the terminal.
+
+### Phase 1.5 — Organization
+*Learn: information architecture for notes, links and backlinks.*
+- [x] Plan and spec notes, with specs stored inside their plan (ADR-007)
+- [ ] Server instructions that say when to use each note type
+- [ ] Links between notes by title (`[[Note title]]`), with warnings for broken links
+- [ ] Backlinks in `read_note`
+- [ ] Related notes suggested when saving
+- [ ] Separate knowledge bases, one server instance per base (e.g. `work` and `personal`)
+- [ ] Project kinds (`software` and `personal`) with their own overview templates
+
+**Exit criteria:** a new note lands in the right folder without manual correction, and saving it shows the related notes.
 
 ### Phase 2 — Semantic search (basic RAG)
 *Learn: embeddings, chunking strategies, vector indexes.*
@@ -218,7 +230,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 ### Phase 7 — Production readiness
 *Learn: running an AI-facing service safely.*
 - [ ] OAuth 2.1 authentication for remote MCP clients
-- [ ] Multiple isolated knowledge bases (e.g. `personal` and `work`)
+- [ ] Several isolated knowledge bases served by one authenticated server, instead of one instance per base
 - [ ] OpenTelemetry traces and metrics, Grafana dashboard (latency, recall, index lag)
 - [ ] Helm chart for Kubernetes deployment
 - [ ] Security review: secrets handling, prompt-injection considerations for stored content, rate limiting
@@ -230,6 +242,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - Spaced-repetition review of study notes
 - Optional SQL Server 2025 vector backend
 - Web UI for browsing and editing notes
+- Areas for ongoing responsibilities (health, finances, career), besides projects
 
 ## Architecture Decision Records
 
@@ -253,7 +266,7 @@ To run the whole stack instead, with PostgreSQL, Ollama, the worker and a dashbo
 aspire run      # the first run downloads the container images and the embedding model
 ```
 
-Notes are stored in a Git repository at `~/engrama-notes`, created on the first run. To use another folder, set the environment variable `Engrama__Notes__Path`. An existing folder must be empty or the root of a Git repository. Every change made by the assistant is a commit authored by `Engrama <engrama@localhost>`, so `git log` shows what it changed.
+Notes are stored in a Git repository at `~/engrama-notes`, created on the first run, both with `dotnet run` and with `aspire run`. To use another folder, set the environment variable `Engrama__Notes__Path`; a leading `~` stands for your home folder. An existing folder must be empty or the root of a Git repository. Every change made by the assistant is a commit authored by `Engrama <engrama@localhost>`, so `git log` shows what it changed.
 
 ### 2. Connect Claude Code
 
