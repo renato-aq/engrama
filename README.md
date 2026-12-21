@@ -238,7 +238,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 **Exit criteria:** Engrama runs on Kubernetes with authentication, dashboards and documented operations.
 
 ### Ideas for later
-- Knowledge graph from links between notes (`[[wikilinks]]`)
+- A visual map of the knowledge base, drawn from the links between notes, to spot clusters and isolated notes
 - Spaced-repetition review of study notes
 - Optional SQL Server 2025 vector backend
 - Web UI for browsing and editing notes
@@ -258,7 +258,7 @@ Prerequisites: the .NET 10 SDK and Git. The [Aspire CLI](https://aspire.dev) and
 dotnet run --project src/Engrama.Mcp
 ```
 
-The server listens on `http://localhost:5180/mcp`. Phase 1 needs neither PostgreSQL nor Ollama, so this is enough for daily use.
+The server listens on `http://localhost:5180/mcp`. Until Phase 2 brings semantic search, Engrama needs neither PostgreSQL nor Ollama, so this is enough for daily use.
 
 To run the whole stack instead, with PostgreSQL, Ollama, the worker and a dashboard:
 
@@ -266,7 +266,7 @@ To run the whole stack instead, with PostgreSQL, Ollama, the worker and a dashbo
 aspire run      # the first run downloads the container images and the embedding model
 ```
 
-Notes are stored in a Git repository at `~/engrama-notes`, created on the first run, both with `dotnet run` and with `aspire run`. To use another folder, set the environment variable `Engrama__Notes__Path`; a leading `~` stands for your home folder. An existing folder must be empty or the root of a Git repository. Every change made by the assistant is a commit authored by `Engrama <engrama@localhost>`, so `git log` shows what it changed.
+Notes are stored in a Git repository at `~/engrama-notes`, created on the first run, both with `dotnet run` and with `aspire run`. To use another folder, set the environment variable `Engrama__Notes__Path`; a leading `~/` stands for your home folder. An existing folder must be empty or the root of a Git repository. Every change made by the assistant is a commit authored by `Engrama <engrama@localhost>`, so `git log` shows what it changed.
 
 ### 2. Connect Claude Code
 
