@@ -13,7 +13,7 @@ using ModelContextProtocol.Server;
 namespace Engrama.Mcp.Tools;
 
 [McpServerToolType]
-internal sealed class NoteTools(ToolResults results)
+internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> logger)
 {
     [McpServerTool(Name = "save_note", Title = "Save a note", Destructive = false, Idempotent = false, OpenWorld = false)]
     [Description(
@@ -21,7 +21,7 @@ internal sealed class NoteTools(ToolResults results)
         Creates a note in the user's knowledge base and commits it to Git. The note goes to the folder of its
         type, inside the folder of its project when it has one. Fails without saving when a note with the same
         title already exists: then read it, merge, and call update_note.
-        The result also suggests related notes to link.
+        The result also suggests related notes that may be worth linking.
         For a plan of work made of several specs, save the plan first as a note of type plan, then each spec
         as its own note of type spec, with plan set to the folder name of the plan and the same project. Start
         the title of each spec with a number, such as "001 Create the DbContext", so that the specs sort in
@@ -46,7 +46,7 @@ internal sealed class NoteTools(ToolResults results)
         return results.RunAsync(
             "save_note",
             () => handler.HandleAsync(new SaveNoteCommand(title, type, body, tags, project, plan), cancellationToken),
-            saved => Describe($"Saved the note at `{saved.Path}`. Revision: `{saved.Revision}`.", saved));
+            saved => Describe($"Saved the note at `{saved.Path}`. Revision: `{saved.Revision}`.", Logged(saved)));
     }
 
     [McpServerTool(Name = "read_note", Title = "Read a note", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -89,7 +89,7 @@ internal sealed class NoteTools(ToolResults results)
         return results.RunAsync(
             "update_note",
             () => handler.HandleAsync(new UpdateNoteCommand(path, content, revision), cancellationToken),
-            saved => Describe($"Updated the note at `{saved.Path}`. Revision: `{saved.Revision}`.", saved));
+            saved => Describe($"Updated the note at `{saved.Path}`. Revision: `{saved.Revision}`.", Logged(saved)));
     }
 
     [McpServerTool(Name = "list_notes", Title = "List notes", ReadOnly = true, Idempotent = true, OpenWorld = false)]
@@ -173,6 +173,21 @@ internal sealed class NoteTools(ToolResults results)
         return text.ToString().TrimEnd();
     }
 
+    // The note is written; a failed search for related notes only leaves them out of the result (spec 005), and
+    // the log keeps the cause, so that a similarity that keeps failing does not look like "nothing is related".
+    private SavedNote Logged(SavedNote saved)
+    {
+        if (saved.RelatedFailure is { } failure)
+        {
+            LogRelatedFailure(failure, saved.Path.Value);
+        }
+
+        return saved;
+    }
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "The related notes of {Path} could not be found.")]
+    private partial void LogRelatedFailure(Exception exception, string path);
+
     // The backlinks are header lines, before the first blank line, so that the rule "the note is everything after
     // the first blank line" keeps them out of what is passed to update_note. Titles hold no line break.
     private static string Describe(ReadNoteResult read)
@@ -245,7 +260,7 @@ internal sealed class NoteTools(ToolResults results)
         // Last, after the link reports (spec 005).
         if (saved.Related.Count > 0)
         {
-            text.Append("\n\nRelated notes, most related first. Add [[Title]] links to them with update_note only where the relation is real, not for every suggestion:");
+            text.Append("\n\nNotes that may be related, best match first. Add [[Title]] links to them with update_note only where the relation is real, not for every suggestion:");
             foreach (var note in saved.Related)
             {
                 text.Append(CultureInfo.InvariantCulture, $"\n- {note.Path} | {note.Title}");

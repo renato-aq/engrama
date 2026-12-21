@@ -1,3 +1,10 @@
+using System.Collections.Concurrent;
+using Engrama.Core.Notes;
+using Engrama.Core.Notes.Related;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Xunit;
@@ -8,7 +15,7 @@ namespace Engrama.Mcp.Tests;
 public sealed class RelatedNotesToolTests : IAsyncLifetime
 {
     private const string RelatedHeader =
-        "Related notes, most related first. Add [[Title]] links to them with update_note only where the relation is real, not for every suggestion:";
+        "Notes that may be related, best match first. Add [[Title]] links to them with update_note only where the relation is real, not for every suggestion:";
 
     private readonly EngramaFactory _factory = new();
     private McpClient _client = null!;
@@ -84,8 +91,32 @@ public sealed class RelatedNotesToolTests : IAsyncLifetime
         var tools = await _client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Contains("Saving suggests related notes: link only those that are really related", _client.ServerInstructions, StringComparison.Ordinal);
-        Assert.Contains("The result also suggests related notes to link.", Assert.Single(tools, tool => tool.Name == "save_note").Description, StringComparison.Ordinal);
+        Assert.Contains("The result also suggests related notes that may be worth linking.", Assert.Single(tools, tool => tool.Name == "save_note").Description, StringComparison.Ordinal);
         Assert.Contains("the result suggests related notes again", Assert.Single(tools, tool => tool.Name == "update_note").Description, StringComparison.Ordinal);
+    }
+
+    // Review finding 4: the write succeeds, the result has no related part, and the log keeps the cause.
+    [Fact]
+    public async Task A_failing_similarity_is_logged_and_left_out_of_the_result()
+    {
+        var logs = new CollectingLoggerProvider();
+        await using var factory = new EngramaFactory();
+        await using var failing = factory.WithWebHostBuilder(builder => builder
+            .ConfigureTestServices(services => services.AddSingleton<IRelatedNotes, FailingRelatedNotes>())
+            .ConfigureLogging(logging => logging.AddProvider(logs)));
+        await using var client = await EngramaFactory.ConnectAsync(failing);
+
+        var result = await client.CallToolAsync(
+            "save_note",
+            new Dictionary<string, object?> { ["title"] = "Rotating mTLS certificates", ["type"] = "note", ["body"] = "Text." },
+            cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.Matches("^Saved the note at `notes/rotating-mtls-certificates.md`. Revision: `[0-9a-f]{16}`.$", Text(result));
+        var entry = Assert.Single(logs.Entries, entry => entry.Message.Contains("related notes", StringComparison.Ordinal));
+        Assert.Equal(LogLevel.Warning, entry.Level);
+        Assert.Equal("The related notes of notes/rotating-mtls-certificates.md could not be found.", entry.Message);
+        Assert.IsType<InvalidOperationException>(entry.Exception);
     }
 
     private async Task<string> SaveAsync(string title, string type, string body)
@@ -111,4 +142,37 @@ public sealed class RelatedNotesToolTests : IAsyncLifetime
 
     private static string Text(CallToolResult result) =>
         Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
+
+    private sealed class FailingRelatedNotes : IRelatedNotes
+    {
+        public Task<IReadOnlyList<RelatedNote>> FindAsync(
+            RelatedNotesQuery query, IReadOnlyList<ScannedNote> notes, int limit, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("The similarity failed.");
+    }
+
+    private sealed record LogEntry(LogLevel Level, string Message, Exception? Exception);
+
+    private sealed class CollectingLoggerProvider : ILoggerProvider
+    {
+        private readonly ConcurrentQueue<LogEntry> _entries = new();
+
+        public IReadOnlyCollection<LogEntry> Entries => _entries;
+
+        public ILogger CreateLogger(string categoryName) => new Collector(_entries);
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Collector(ConcurrentQueue<LogEntry> entries) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state)
+                where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+                entries.Enqueue(new LogEntry(logLevel, formatter(state, exception), exception));
+        }
+    }
 }
