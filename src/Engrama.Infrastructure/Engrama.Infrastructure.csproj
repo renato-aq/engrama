@@ -4,4 +4,8 @@
     <ProjectReference Include="../Engrama.Core/Engrama.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Engrama.Infrastructure.Tests" />
+  </ItemGroup>
+
 </Project>
