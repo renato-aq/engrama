@@ -24,11 +24,40 @@ public class NotesPathTests
     [InlineData("~/work-notes", "/home/someone/work-notes")]
     [InlineData("~", "/home/someone")]
     [InlineData("relative/notes", "relative/notes")]
+    [InlineData("~other/notes", "~other/notes")]
+    [InlineData("~/", "/home/someone")]
     public void A_configured_path_is_used_with_the_home_folder_for_a_leading_tilde(string configured, string expected)
     {
         var options = McpServerSetup.NoteRepositoryOptionsFrom(Configuration(configured), Home);
 
         Assert.Equal(expected, options.Path);
+    }
+
+    [Fact]
+    public void A_home_folder_with_a_trailing_slash_adds_no_double_slash()
+    {
+        var options = McpServerSetup.NoteRepositoryOptionsFrom(Configuration(null), "/root/");
+
+        Assert.Equal("/root/engrama-notes", options.Path);
+    }
+
+    [Theory]
+    [InlineData(null, "")]
+    [InlineData("~/work-notes", " ")]
+    [InlineData("~", "")]
+    public void Without_a_home_folder_a_path_with_a_tilde_is_a_configuration_error(string? configured, string home)
+    {
+        var exception = Assert.Throws<InvalidOperationException>(
+            () => McpServerSetup.NoteRepositoryOptionsFrom(Configuration(configured), home));
+
+        Assert.Contains("the user has no home folder", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Engrama__Notes__Path", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Without_a_home_folder_a_full_path_still_works()
+    {
+        Assert.Equal("/data/notes", McpServerSetup.NoteRepositoryOptionsFrom(Configuration("/data/notes"), "").Path);
     }
 
     [Fact]
