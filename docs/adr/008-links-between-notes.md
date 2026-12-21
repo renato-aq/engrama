@@ -84,16 +84,20 @@ When another note cannot be read, `read_note` still returns the note read and sa
 
 ### Related notes
 
-After a successful write, `save_note` and `update_note` suggest at most five existing notes like the one written, most related first, so that the assistant can link those it knows nothing about. The result says to add a link only where the relation is real. Related notes come last, after the link reports.
+After a successful write, `save_note` and `update_note` suggest at most five existing notes that may be related to the one written, best match first, so that the assistant can link those it knows nothing about. The result says to add a link only where the relation is real. Related notes come last, after the link reports.
 
-- **A port.** The similarity is behind `IRelatedNotes` in the core. Its only implementation, `KeywordRelatedNotes`, is pure and uses the matching of `search_notes`. Phase 2 replaces it with a semantic similarity that reads the index, across the process boundary (ADR-004), without touching the tools. It is given the notes of the write's single scan (rule 16).
-- **The query** is the title and the tags of the note. The body is left out: its headings are mostly the sections of the template, shared by every note of a type, and its words would make long notes look related to everything. Common words of English and Portuguese, and terms made only of digits, such as spec numbers and dates, are left out too.
-- **Similar enough** means containing at least two terms of the query, or the one term of a query of one word, with at least one of them in the title or tags. A single shared word, or words shared only in the body, give no suggestion.
+- **A port.** The similarity is behind `IRelatedNotes` in the core. Its only implementation, `KeywordRelatedNotes`, is pure and uses the matching of `search_notes`. Phase 2 replaces it with a semantic similarity that reads the index, across the process boundary (ADR-004), without touching the tools. It is given the notes of the write's single scan (rule 16), and the query carries the body for such an adapter. An adapter that crosses a process boundary must enforce its own time limit, because the write waits for it.
+- **The query** is the title and the tags of the note. The body is left out: its headings are mostly the sections of the template, shared by every note of a type, and its words would make long notes look related to everything. Common words of English and Portuguese (articles, prepositions, pronouns, and verbs such as "use" or "usar"), and terms made only of digits, such as spec numbers and dates, are left out too. Terms shorter than four letters match only whole words, so "ci" does not find "circuit".
+- **Similar enough** means one of:
+  - containing at least two terms of the query, at least one of them in the title or tags;
+  - sharing one term with the note in the title or tags of both, when that term is rare in the base: in the title or tags of at most three notes or a tenth of them, whichever is more, counted on the scan in memory. A rare word, such as "mTLS" in an English and a Portuguese note on the same subject, is the strongest sign a keyword method has.
+
+  A single word common in the base, or words shared only in the body or the path, give no suggestion.
 - **Order:** more terms, then a higher score (title and tags weigh more than the path and the body), then the same project, then the path. The project only breaks ties.
 - **Left out:** the note itself, and the notes it already links to by path.
-- **`update_note`** suggests again only when the title or the tags changed, or when the note had no valid front matter before, because they are the whole query: otherwise every edit would repeat the same list.
-- **A failure never hides the write.** The note is already saved; the result simply has no related notes.
-- **Limit:** words match by their start, as in search, with no stemming, so "rotating" does not find "rotation".
+- **`update_note`** suggests again only when the words of the title and the tags changed, compared as a set, or when the note had no valid front matter before, because they are the whole query: otherwise every edit would repeat the same list. Reordered tags or a change of case do not count.
+- **A failure never hides the write.** The note is already saved; the result simply has no related notes, and the MCP server logs the cause, so that a similarity that keeps failing does not look like "nothing is related". Catching the failure departs from [ADR-006](006-expected-failures-as-results.md), under which handlers do not catch exceptions to turn them into results, because the write has already happened. `read_note` departs from it the same way when the backlinks cannot be listed. A cancellation requested by the caller still ends the call, although the note is stored.
+- **Limits:** words match by their start, as in search, with no stemming, so "rotating" does not find "rotation", and a subject written in two languages is found only through a word they share.
 
 ### Renames and moves
 
