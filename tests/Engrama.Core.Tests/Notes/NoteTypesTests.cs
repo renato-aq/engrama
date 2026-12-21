@@ -1,0 +1,58 @@
+using Engrama.Core.Notes;
+using Xunit;
+
+namespace Engrama.Core.Tests.Notes;
+
+public class NoteTypesTests
+{
+    public static TheoryData<NoteType> AllTypes => [.. Enum.GetValues<NoteType>()];
+
+    [Theory]
+    [MemberData(nameof(AllTypes))]
+    public void Every_type_says_when_to_use_it_with_an_example(NoteType type)
+    {
+        var guidance = NoteTypes.GuidanceOf(type);
+
+        Assert.False(string.IsNullOrWhiteSpace(guidance.WhenToUse));
+        Assert.False(string.IsNullOrWhiteSpace(guidance.Example));
+        Assert.EndsWith(".", guidance.WhenToUse, StringComparison.Ordinal);
+        Assert.DoesNotContain('\n', guidance.WhenToUse + guidance.Example);
+        Assert.DoesNotContain('"', guidance.Example);
+    }
+
+    [Theory]
+    [MemberData(nameof(AllTypes))]
+    public void Every_example_is_a_valid_title(NoteType type)
+    {
+        Assert.NotEmpty(Slug.From(NoteTypes.GuidanceOf(type).Example));
+        Assert.True(NoteTypes.GuidanceOf(type).Example.Length <= NoteMetadata.MaxTitleLength);
+    }
+
+    // The guidance of a type names the neighbour it is easily confused with.
+    [Theory]
+    [InlineData(NoteType.Study, NoteType.Note)]
+    [InlineData(NoteType.Snippet, NoteType.Runbook)]
+    [InlineData(NoteType.Runbook, NoteType.Snippet)]
+    [InlineData(NoteType.Adr, NoteType.Plan)]
+    [InlineData(NoteType.Meeting, NoteType.Note)]
+    [InlineData(NoteType.Plan, NoteType.Spec)]
+    [InlineData(NoteType.Spec, NoteType.Plan)]
+    [InlineData(NoteType.Incident, NoteType.Runbook)]
+    [InlineData(NoteType.Runbook, NoteType.Incident)]
+    public void The_guidance_tells_neighbours_apart(NoteType type, NoteType neighbour)
+    {
+        Assert.Contains(NoteTypes.NameOf(neighbour), NoteTypes.GuidanceOf(type).WhenToUse, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_note_is_the_last_resort()
+    {
+        Assert.Contains("last resort", NoteTypes.GuidanceOf(NoteType.Note).WhenToUse, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void An_unknown_value_has_no_guidance()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => NoteTypes.GuidanceOf((NoteType)99));
+    }
+}
