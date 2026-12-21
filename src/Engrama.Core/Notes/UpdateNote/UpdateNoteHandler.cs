@@ -69,9 +69,22 @@ public sealed class UpdateNoteHandler(INoteRepository notes)
         // Only the body is rewritten: the front matter stays as received, byte for byte.
         var metadata = note!.Metadata;
         var catalog = new LinkCatalog([.. scanned.Select(LinkCandidate.Of), new LinkCandidate(path!, metadata.Title, metadata.Project)]);
+        // The content was parsed above, so it has front matter; without an offset it is stored as received.
         var bodyStart = NoteMarkdown.BodyOffset(content);
-        var body = LinkRewriter.Rewrite(content[bodyStart..], metadata.Project, catalog);
-        content = content[..bodyStart] + body.Body;
+        var body = bodyStart < 0
+            ? new RewrittenBody("", LinkReport.Empty)
+            : LinkRewriter.Rewrite(content[bodyStart..], metadata.Project, catalog);
+
+        if (bodyStart >= 0)
+        {
+            var added = body.Body.Length - (content.Length - bodyStart);
+            if (SaveNoteHandler.TooLong("The body", note.Body.Length, note.Body.Length + added) is { } tooLong)
+            {
+                return tooLong;
+            }
+
+            content = content[..bodyStart] + body.Body;
+        }
 
         var updated = await notes.UpdateAsync(path!, content, command.Revision!.Trim(), metadata.Title, cancellationToken);
         if (!updated.TryGetValue(out var stored, out var failure))
@@ -87,7 +100,7 @@ public sealed class UpdateNoteHandler(INoteRepository notes)
         // A new title may be the one that other notes were waiting for (rule 15). An unchanged one is not news.
         var waiting = LinkKey.Of(current.Title) == LinkKey.Of(metadata.Title)
             ? []
-            : SavedNote.WaitingFor(metadata.Title, path!, scanned, catalog);
+            : SavedNote.WaitingFor(path!, scanned, catalog);
 
         return new SavedNote(stored.Path, stored.Revision, body.Links, waiting);
     }

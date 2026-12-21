@@ -7,26 +7,21 @@ public sealed record SaveNoteCommand(
 
 /// <param name="Revision">The revision of the stored content, links rewritten.</param>
 /// <param name="Links">What happened to the links of the note (ADR-008, rule 14).</param>
-/// <param name="Waiting">Other notes with links that do not resolve yet and match the note's title (rule 15).</param>
+/// <param name="Waiting">Other notes with links that writing them again would point to this note (rule 15).</param>
 public sealed record SavedNote(NotePath Path, string Revision, LinkReport Links, IReadOnlyList<NotePath> Waiting)
 {
     /// <summary>
-    /// The notes, other than <paramref name="self"/>, with a link that is not by path and matches the title.
+    /// The notes, other than <paramref name="self"/>, with a link that now resolves to it, each with its own
+    /// project, and that is not yet in its stored form.
     /// </summary>
-    public static IReadOnlyList<NotePath> WaitingFor(
-        string title, NotePath self, IReadOnlyList<ScannedNote> scanned, LinkCatalog catalog)
-    {
-        var key = LinkKey.Of(title);
-
-        return
-        [
-            .. scanned
-                .Where(note => note.Path != self)
-                .Where(note => WikiLink.Extract(note.Note?.Body ?? note.Stored.Content)
-                    .Any(link => LinkResolution.Awaits(link, key, catalog)))
-                .Select(note => note.Path),
-        ];
-    }
+    /// <param name="catalog">The notes, the one just written included.</param>
+    public static IReadOnlyList<NotePath> WaitingFor(NotePath self, IReadOnlyList<ScannedNote> scanned, LinkCatalog catalog) =>
+    [
+        .. scanned
+            .Where(note => note.Path != self)
+            .Where(note => LinkRewriter.AwaitsNote(note.Note?.Body ?? note.Stored.Content, note.Note?.Metadata.Project, self, catalog))
+            .Select(note => note.Path),
+    ];
 }
 
 /// <summary>
@@ -72,6 +67,12 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time)
         var catalog = new LinkCatalog([.. scanned.Select(LinkCandidate.Of), self]);
         var body = LinkRewriter.Rewrite(note.Body, metadata.Project, catalog);
 
+        // The limit holds for what is stored, so that the note can always be written again with its own text.
+        if (TooLong("`body`", note.Body.Length, body.Body.Length) is { } tooLong)
+        {
+            return tooLong;
+        }
+
         var created = await notes.CreateAsync(
             path, NoteMarkdown.Write(note with { Body = body.Body }), metadata.Title, cancellationToken);
 
@@ -80,8 +81,22 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time)
             return failure.Kind == FailureKind.Conflict ? TitleTaken(path) : failure;
         }
 
-        return new SavedNote(stored.Path, stored.Revision, body.Links, SavedNote.WaitingFor(metadata.Title, path, scanned, catalog));
+        return new SavedNote(stored.Path, stored.Revision, body.Links, SavedNote.WaitingFor(path, scanned, catalog));
     }
+
+    /// <summary>
+    /// The failure when the body with its links stored by path is over the limit, or null. The body as sent
+    /// was checked before, so this only happens when the stored links pushed it over.
+    /// </summary>
+    /// <param name="what">How the message names the body.</param>
+    public static Failure? TooLong(string what, int sentLength, int storedLength) =>
+        storedLength <= MaxBodyLength
+            ? null
+            : Failure.Invalid(
+            [
+                $"{what} has {storedLength} characters once its links are stored by path, which add "
+                + $"{storedLength - sentLength} characters. The maximum is {MaxBodyLength}. Split it into several notes.",
+            ]);
 
     private Result<Note> Validate(SaveNoteCommand command)
     {

@@ -156,13 +156,68 @@ public class LinkResolutionTests
         Assert.Equal(LinkOutcome.Unresolved, LinkResolution.Of(Link("???"), null, catalog).Outcome);
     }
 
-    [Fact]
-    public void A_link_awaits_a_title_only_when_it_is_not_by_path()
+    // Finding 6: a target with folders, all slugs, is a path and only a path.
+    [Theory]
+    [InlineData("runbooks/old-deploy")]
+    [InlineData("runbooks/old-deploy.md")]
+    [InlineData("projects/payments/runbooks/gone#Steps")]
+    public void A_path_shaped_target_of_no_note_stays_unresolved_and_never_finds_a_title(string target)
     {
-        Assert.True(LinkResolution.Awaits(Link("Missing note#Steps"), "missing note", _catalog));
-        Assert.True(LinkResolution.Awaits(Link("deploy"), "deploy", _catalog));
-        Assert.False(LinkResolution.Awaits(Link("runbooks/deploy"), "runbooks deploy", _catalog));
-        Assert.False(LinkResolution.Awaits(Link("Missing note"), "", _catalog));
+        var catalog = new LinkCatalog([Candidate("notes/runbooks-old-deploy.md", "Runbooks: old deploy", null), Candidate("notes/gone.md", "projects payments runbooks gone", null)]);
+
+        var resolution = LinkResolution.Of(Link(target), null, catalog);
+
+        Assert.Equal(LinkOutcome.Unresolved, resolution.Outcome);
+        Assert.True(resolution.ByPath);
+    }
+
+    [Theory]
+    [InlineData("CI/CD pipeline")]
+    [InlineData("Input/Output")]
+    public void A_title_with_a_slash_that_is_not_all_slugs_is_still_a_title(string title)
+    {
+        var catalog = new LinkCatalog([Candidate("notes/a.md", title, null)]);
+
+        Assert.Equal("notes/a.md", LinkResolution.Of(Link(title), null, catalog).Target?.Path.Value);
+    }
+
+    [Fact]
+    public void A_single_segment_target_of_no_note_is_read_as_a_title()
+    {
+        var catalog = new LinkCatalog([Candidate("references/overview.md", "Overview", null), Candidate("projects/pg/overview.md", "Payments Gateway", "pg")]);
+
+        Assert.Equal("references/overview.md", LinkResolution.Of(Link("overview"), null, catalog).Target?.Path.Value);
+    }
+
+    // Finding 10: between candidates, the title typed exactly wins, ignoring case, before the project.
+    [Fact]
+    public void An_exact_title_wins_over_one_that_only_shares_the_key()
+    {
+        var catalog = new LinkCatalog([Candidate("studies/c-guide.md", "C++ guide", null), Candidate("studies/c-sharp-guide.md", "C# guide", "other")]);
+
+        Assert.Equal("studies/c-sharp-guide.md", LinkResolution.Of(Link("c# GUIDE"), null, catalog).Target?.Path.Value);
+        Assert.Equal("studies/c-guide.md", LinkResolution.Of(Link("C++ guide"), null, catalog).Target?.Path.Value);
+    }
+
+    [Fact]
+    public void A_single_candidate_that_differs_only_in_punctuation_is_still_accepted()
+    {
+        var catalog = new LinkCatalog([Candidate("studies/c-guide.md", "C++ guide", null)]);
+
+        Assert.Equal("studies/c-guide.md", LinkResolution.Of(Link("C# guide"), null, catalog).Target?.Path.Value);
+    }
+
+    [Fact]
+    public void Several_exact_titles_are_decided_by_the_project()
+    {
+        var catalog = new LinkCatalog(
+        [
+            Candidate("projects/a/runbooks/deploy.md", "Deploy", "a"),
+            Candidate("projects/b/runbooks/deploy.md", "Deploy", "b"),
+            Candidate("projects/b/runbooks/de-ploy.md", "De-ploy", "b"),
+        ]);
+
+        Assert.Equal("projects/b/runbooks/deploy.md", LinkResolution.Of(Link("Deploy"), "b", catalog).Target?.Path.Value);
     }
 
     private static LinkResolution Resolve(string target, string? project = null) =>
