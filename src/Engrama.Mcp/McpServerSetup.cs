@@ -3,6 +3,7 @@ using System.Text;
 using Engrama.Core.Notes;
 using Engrama.Core.Notes.ListNotes;
 using Engrama.Core.Notes.ReadNote;
+using Engrama.Core.Notes.Related;
 using Engrama.Core.Notes.SaveNote;
 using Engrama.Core.Notes.SearchNotes;
 using Engrama.Core.Notes.UpdateNote;
@@ -32,6 +33,7 @@ internal static class McpServerSetup
         services.AddSingleton<INoteRepository>(provider => provider.GetRequiredService<GitNoteRepository>());
         services.AddHostedService<NoteRepositoryInitializer>();
 
+        services.AddSingleton<IRelatedNotes, KeywordRelatedNotes>();
         services.AddTransient<SaveNoteHandler>();
         services.AddTransient<ReadNoteHandler>();
         services.AddTransient<UpdateNoteHandler>();
@@ -114,6 +116,7 @@ internal static class McpServerSetup
             - Choose the type yourself from the list below, because the user rarely names it. Use the most specific type that fits: `note` is the last resort, only when no other type fits.
             - Planned work is a `plan`, saved first, then one `spec` per note, with `plan` set to the plan's folder. Never put several specs in one note.
             - Link the notes that a note mentions: [[Note title]], [[Note title|shown text]] or [[Note title#Heading]]. Engrama stores each link by path, as [[path|Note title]], so the saved text differs from what you sent. Keep stored links as they are, and write a link by path when a title is ambiguous. read_note lists the notes that link to a note.
+            - Saving suggests related notes: link only those that are really related, with update_note.
             - Notes that only make sense inside a project belong to that project. Knowledge that is useful in any project has no project.
             - Write the note in the language the user is using. Section names may be translated.
             - Never store credentials, secrets or personal data of other people.
