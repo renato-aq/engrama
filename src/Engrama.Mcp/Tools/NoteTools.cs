@@ -51,8 +51,9 @@ internal sealed class NoteTools(ToolResults results)
     [McpServerTool(Name = "read_note", Title = "Read a note", ReadOnly = true, Idempotent = true, OpenWorld = false)]
     [Description(
         """
-        Returns the complete text of a note, front matter included, with its revision. Pass the revision to
-        update_note to change the note.
+        Returns a header, a blank line, then the complete text of the note, front matter included. The header
+        holds the path, the revision and the notes that link to this one. The note is everything after the
+        first blank line: pass only that and the revision to update_note to change the note.
         """)]
     public Task<CallToolResult> ReadNoteAsync(
         ReadNoteHandler handler,
@@ -63,7 +64,7 @@ internal sealed class NoteTools(ToolResults results)
         return results.RunAsync(
             "read_note",
             () => handler.HandleAsync(path, cancellationToken),
-            note => $"Path: {note.Path}\nRevision: {note.Revision}\n\n{note.Content}");
+            Describe);
     }
 
     [McpServerTool(Name = "update_note", Title = "Update a note", Destructive = true, Idempotent = true, OpenWorld = false)]
@@ -168,6 +169,29 @@ internal sealed class NoteTools(ToolResults results)
         }
 
         return text.ToString().TrimEnd();
+    }
+
+    // The backlinks are header lines, before the first blank line, so that the rule "the note is everything after
+    // the first blank line" keeps them out of what is passed to update_note. Titles hold no line break.
+    private static string Describe(ReadNoteResult read)
+    {
+        var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture, $"Path: {read.Note.Path}\nRevision: {read.Note.Revision}\n");
+
+        if (read.TotalBacklinks > 0)
+        {
+            var count = read.TotalBacklinks == 1 ? "1 note links" : string.Create(CultureInfo.InvariantCulture, $"{read.TotalBacklinks} notes link");
+            var shown = read.Backlinks.Count < read.TotalBacklinks
+                ? string.Create(CultureInfo.InvariantCulture, $" The first {read.Backlinks.Count}:")
+                : "";
+            text.Append(CultureInfo.InvariantCulture, $"Backlinks: {count} here. Not part of the note.{shown}\n");
+            foreach (var backlink in read.Backlinks)
+            {
+                text.Append(CultureInfo.InvariantCulture, $"- {backlink.Path} | {backlink.Title}\n");
+            }
+        }
+
+        return text.Append('\n').Append(read.Note.Content).ToString();
     }
 
     // Only what there is to say (ADR-008, rule 14): the result of a note without links is one line.
