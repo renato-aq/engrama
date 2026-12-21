@@ -21,12 +21,12 @@ The forces at play:
 
 ### Syntax
 
-1. **A link is `[[target]]` or `[[target|shown text]]` in the body of a note.** The target is a title. It is on one line and not empty, and the first `|` ends it. The front matter is not scanned.
+1. **A link is `[[target]]` or `[[target|shown text]]` in the body of a note.** The target is a title, or a path as the way out of ambiguity (rule 6). It is on one line and not empty, and the first `|` ends it. The front matter is not scanned.
 2. **Code is not linked.** Text inside fenced code blocks (between ```` ``` ```` or `~~~` lines) and inline code spans is ignored, so notes can document the syntax itself. Indented code blocks are not detected: telling them apart from indented list text needs a Markdown parser.
 
 ### Matching a target to a note
 
-3. **Titles are compared by a key built like a slug:** case, accents and punctuation do not matter, so `[[restoring a PostgreSQL backup!]]` finds "Restoring a PostgreSQL backup". This challenges the proposed rule of comparing slugs (`Slug`) in two ways:
+3. **Titles are compared by a key built like a slug:** case, accents and punctuation do not matter, so `[[restoring a PostgreSQL backup!]]` finds "Restoring a PostgreSQL backup". The key differs from the slug of the file name (`Slug`) in two ways:
    - **The key is not truncated.** Slugs stop at 80 characters, so two long titles that differ only after that point would match each other.
    - **The key keeps letters of every script.** Slugs drop letters outside the Latin alphabet, so `[[API 日本]]` would match "API 中国", and a title written only in such letters would have an empty slug. `save_note` refuses those titles, but `update_note` and hand-written notes do not.
 4. **Every note is a candidate.** Its title is the `title` of its front matter or, without valid front matter, its file name, as `list_notes` shows it.
@@ -35,25 +35,27 @@ The forces at play:
    - several: the candidates in the same project as the linking note win, by the `project` field. A note without a project prefers notes without a project;
    - still several: the link is **ambiguous**;
    - none: the link is **broken**.
-6. **Cases that need no special rule:**
+6. **A target that ends in `.md` is a path,** relative to the root of the knowledge base, such as `[[projects/payments/runbooks/deploy.md|Deploy]]`. It is the way to make an ambiguous link exact without renaming a note. It is validated like every path received from a client (ADR-005) and is broken when no note is there. The assistant should use it only for ambiguous titles: unlike a title link, it breaks when the note moves.
+7. **A heading after `#` is ignored.** `[[Restoring a PostgreSQL backup#Rollback]]` finds the note by the title before the `#`. Engrama does not check that the heading exists. A title that itself contains `#` is still found, because the whole target is tried first.
+8. **Cases that need no special rule:**
    - **A project overview** is found by its title, which is the project name: `[[Payments Gateway]]`. If the title of the overview changes, links follow the title, not the folder name.
    - **A note linking to itself** resolves to itself, without a warning. Backlinks will leave it out.
-   - **Two notes of one project with the same title in different type folders**, such as a "Deploy" runbook and a "Deploy" ADR, are ambiguous. The fix is a more specific title.
+   - **Two notes of one project with the same title in different type folders**, such as a "Deploy" runbook and a "Deploy" ADR, are ambiguous. The fix is a more specific title, or a link by path (rule 6).
    - **A `|` inside a title** cannot be typed in a link, because it ends the target. Punctuation does not count, so `[[A B]]` finds "A | B".
    - **A target whose key is empty,** such as `[[!!!]]`, matches nothing and is reported as broken, even when some titles also have an empty key.
 
 ### Writing
 
-7. **`save_note` and `update_note` always write the note.** Broken and ambiguous links only add warnings to the successful result. They are not failures ([ADR-006](006-expected-failures-as-results.md)). Each warning says what to do: create the missing note, correct the target, or use a more specific title. An ambiguous link lists the paths of its candidates.
-8. **A rename lists the notes that linked to the old title.** When `update_note` changes the key of a title, its response lists the notes whose links resolved to this note under the old title. Engrama does not rewrite them. The assistant can update them with `read_note` and `update_note` if the user wants. A change of case or punctuation keeps the key, so nothing is listed.
-9. **No link index yet.** Links are resolved by scanning the files, as `list_notes` and `search_notes` do (ADR-004). The index of Phase 2 can take over.
+9. **`save_note` and `update_note` always write the note.** Broken and ambiguous links only add warnings to the successful result. They are not failures ([ADR-006](006-expected-failures-as-results.md)). Each warning says what to do: create the missing note, correct the target, or use a more specific title. An ambiguous link lists the paths of its candidates.
+10. **A rename lists the notes that linked to the old title.** When `update_note` changes the key of a title, its response lists the notes whose links resolved to this note under the old title. Engrama does not rewrite them. The assistant can update them with `read_note` and `update_note` if the user wants. A change of case or punctuation keeps the key, so nothing is listed.
+11. **No link index yet.** Links are resolved by scanning the files, as `list_notes` and `search_notes` do (ADR-004). The index of Phase 2 can take over.
 
 ### Moves
 
 ADR-005 left open how links follow a move (Phase 2). With title links, a move does not break them, because the path is not in the link. Two cases remain:
 
 - **A move between projects** can change which candidate wins under rule 5. `move_note` should report the links it changes, as `update_note` does for renames.
-- **Renames** are the case that breaks links, and rule 8 covers them.
+- **Renames** are the case that breaks links, and rule 10 covers them.
 
 ## Alternatives considered
 
@@ -62,7 +64,7 @@ ADR-005 left open how links follow a move (Phase 2). With title links, a move do
 `[[runbooks/deploy.md]]` or `[[projects/payments/runbooks/deploy.md]]`.
 
 - Never ambiguous, and resolving it is a file lookup with no scan.
-- Rejected by the user for readability: paths are long and repeat the type folder. They also break on every move, which would make `move_note` rewrite other notes.
+- Rejected by the user as the normal form, for readability: paths are long and repeat the type folder. They also break on every move, which would make `move_note` rewrite other notes. A path is accepted only as the way out of an ambiguous title (rule 6).
 
 ### Standard Markdown links
 
@@ -96,8 +98,8 @@ An `id:` field on every note, with links such as `[[n-7f3a2c]]`, or titles with 
 
 ### Negative and risks
 
-- **Titles are not unique, so links can be ambiguous.** The warning lists the candidates, but the assistant has to choose a more specific title or leave the link ambiguous.
-- **A new note can change where a link points without any warning.** A general note linking to `[[Deploy]]` resolves to the only "Deploy", in a project. Saving a general "Deploy" makes the link point to it instead, and saving a second "Deploy" in the same project makes links from that project ambiguous. Neither is reported to the note that holds the link.
+- **Titles are not unique, so links can be ambiguous.** The warning lists the candidates, and the assistant either chooses a more specific title or writes the link by path (rule 6).
+- **A new note can change where a link points without any warning.** A general note linking to `[[Deploy]]` resolves to the only "Deploy", in a project. Saving a general "Deploy" makes the link point to it instead, and saving a second "Deploy" in the same project makes links from that project ambiguous. Neither is reported to the note that holds the link. Reporting it would mean resolving every link of the knowledge base on each save, so it waits for the index of Phase 2.
 - **Renames still break links.** They are listed, but fixing them is up to the assistant, one note at a time.
 - **Every save and update reads every note**, where `save_note` only listed paths before. This is fine for a personal knowledge base and is what the Phase 2 index is for.
 - **Indented code blocks are scanned for links.** A `[[...]]` inside one may produce a false warning.
@@ -110,11 +112,17 @@ An `id:` field on every note, with links such as `[[n-7f3a2c]]`, or titles with 
 - Related notes suggested when saving.
 - Report changed links in `move_note` and broken links in `delete_note` (Phase 2).
 - Move link resolution to the index (Phase 2).
+- With the index, report the links in other notes that a new note makes ambiguous or makes point elsewhere (Phase 2).
+
+## Decided with the user
+
+On 2026-12-20:
+
+- **A path is the way out of ambiguity** (rule 6).
+- **A heading in a link is ignored** (rule 7).
+- **The matching key is not the slug:** it is not truncated and keeps letters of every script (rule 3).
+- **Links changed by a new note are not reported until Phase 2,** when the index makes it cheap.
 
 ## Open questions
 
-1. **A way out of ambiguity.** Should a target that ends in `.md` be read as a path, such as `[[projects/payments/runbooks/deploy.md|Deploy]]`, so that an ambiguous link can be made exact? Or is renaming one of the notes the only fix?
-2. **Links to a heading.** Should `[[Title#Heading]]` find the note and ignore the heading, or be reported as broken, as rule 3 does now by making the heading part of the key?
-3. **Obsidian.** Should links resolve in Obsidian too? That would need something extra, such as writing the title as an alias in the front matter.
-4. **The matching key.** Confirm the two changes to the proposed slug comparison: no truncation, and letters of every script are kept.
-5. **Links changed by a new note.** Should `save_note` report links in other notes that the new note makes ambiguous or makes point elsewhere, at the cost of resolving every link of the knowledge base on each save?
+1. **Obsidian.** Should links resolve in Obsidian too? File names are slugs and links use titles, so that would need something extra, such as writing the title as an alias in the front matter.
