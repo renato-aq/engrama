@@ -50,6 +50,86 @@ public sealed class ReadNoteToolTests : IAsyncLifetime
         Assert.Contains(expected, Text(result), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Lists_the_backlinks_in_the_header_before_the_note()
+    {
+        await SaveAsync("Deploy", "runbook", "Steps");
+        await SaveAsync("Weekly review", "meeting", "See [[Deploy]].");
+        await SaveAsync("Card refunds", "note", "Before [[Deploy#Rollback]].");
+        var note = File.ReadAllText(Path.Combine(_factory.NotesPath, "runbooks/deploy.md"));
+        var revision = Text(await CallAsync("read_note", new() { ["path"] = "runbooks/deploy.md" })).Split('\n')[1]["Revision: ".Length..];
+
+        var text = Text(await CallAsync("read_note", new() { ["path"] = "runbooks/deploy.md" }));
+
+        Assert.Equal(
+            $"Path: runbooks/deploy.md\nRevision: {revision}\n"
+            + "Backlinks: 2 notes link here. Not part of the note.\n"
+            + "- meetings/weekly-review.md | Weekly review\n"
+            + "- notes/card-refunds.md | Card refunds\n"
+            + "\n"
+            + note,
+            text);
+        Assert.Equal(StoredRevision("runbooks/deploy.md"), revision);
+    }
+
+    [Fact]
+    public async Task A_note_nobody_links_has_no_backlinks_section()
+    {
+        await SaveAsync("Deploy", "runbook", "Steps");
+
+        var text = Text(await CallAsync("read_note", new() { ["path"] = "runbooks/deploy.md" }));
+
+        Assert.DoesNotContain("Backlinks", text, StringComparison.Ordinal);
+        Assert.Matches("^Path: runbooks/deploy.md\nRevision: [0-9a-f]{16}\n\n---\n", text);
+    }
+
+    [Fact]
+    public async Task Beyond_fifty_says_how_many_there_are()
+    {
+        await SaveAsync("Deploy", "runbook", "Steps");
+        for (var index = 0; index < 52; index++)
+        {
+            await SaveAsync($"Link {index:D2}", "note", "[[Deploy]]");
+        }
+
+        var lines = Text(await CallAsync("read_note", new() { ["path"] = "runbooks/deploy.md" })).Split('\n');
+
+        Assert.Equal("Backlinks: 52 notes link here. Not part of the note. The first 50:", lines[2]);
+        Assert.Equal("- notes/link-49.md | Link 49", lines[52]);
+        Assert.Equal("", lines[53]);
+    }
+
+    // The note is everything after the first blank line, so the backlinks never reach update_note.
+    [Fact]
+    public async Task The_note_passed_back_to_update_note_holds_no_backlinks()
+    {
+        await SaveAsync("Deploy", "runbook", "Steps");
+        await SaveAsync("Weekly review", "meeting", "See [[Deploy]].");
+        var read = Text(await CallAsync("read_note", new() { ["path"] = "runbooks/deploy.md" }));
+        var revision = read.Split('\n')[1]["Revision: ".Length..];
+        var note = read[(read.IndexOf("\n\n", StringComparison.Ordinal) + 2)..];
+
+        var updated = await CallAsync("update_note", new() { ["path"] = "runbooks/deploy.md", ["content"] = note.Replace("Steps", "More steps", StringComparison.Ordinal), ["revision"] = revision });
+        var whole = await CallAsync("update_note", new() { ["path"] = "runbooks/deploy.md", ["content"] = read, ["revision"] = StoredRevision("runbooks/deploy.md") });
+
+        Assert.NotEqual(true, updated.IsError);
+        var stored = File.ReadAllText(Path.Combine(_factory.NotesPath, "runbooks/deploy.md"));
+        Assert.DoesNotContain("Backlinks", stored, StringComparison.Ordinal);
+        Assert.DoesNotContain("weekly-review", stored, StringComparison.Ordinal);
+        Assert.StartsWith("---\ntitle: Deploy\n", stored, StringComparison.Ordinal);
+        Assert.True(whole.IsError);
+        Assert.Contains("must start with front matter", Text(whole), StringComparison.Ordinal);
+    }
+
+    private async Task SaveAsync(string title, string type, string body)
+    {
+        var result = await CallAsync("save_note", new() { ["title"] = title, ["type"] = type, ["body"] = body });
+        Assert.NotEqual(true, result.IsError);
+    }
+
+    private string StoredRevision(string path) =>
+        Engrama.Core.Notes.StoredNote.RevisionOf(File.ReadAllText(Path.Combine(_factory.NotesPath, path)));
+
     private Task<CallToolResult> CallAsync(string tool, Dictionary<string, object?> arguments) =>
         _client.CallToolAsync(tool, arguments, cancellationToken: TestContext.Current.CancellationToken).AsTask();
 
