@@ -19,7 +19,7 @@ public sealed record SavedNote(NotePath Path, string Revision, LinkReport Links,
     [
         .. scanned
             .Where(note => note.Path != self)
-            .Where(note => LinkRewriter.AwaitsNote(note.Note?.Body ?? note.Stored.Content, note.Note?.Metadata.Project, self, catalog))
+            .Where(note => LinkRewriter.AwaitsNote(note.Body, note.Note?.Metadata.Project, self, catalog))
             .Select(note => note.Path),
     ];
 }

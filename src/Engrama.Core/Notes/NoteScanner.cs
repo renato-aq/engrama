@@ -9,6 +9,13 @@ public sealed record ScannedNote(StoredNote Stored, Note? Note)
     public NotePath Path => Stored.Path;
 
     public string Title => Note?.Metadata.Title ?? System.IO.Path.GetFileNameWithoutExtension(Path.Value);
+
+    /// <summary>
+    /// The body, where links are read. Without valid front matter, the text after the front matter when the
+    /// note has one, so that a link inside invalid front matter does not count; otherwise the whole text.
+    /// </summary>
+    public string Body =>
+        Note?.Body ?? (NoteMarkdown.BodyOffset(Stored.Content) is >= 0 and var offset ? Stored.Content[offset..] : Stored.Content);
 }
 
 /// <summary>

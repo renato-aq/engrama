@@ -68,6 +68,17 @@ public class LinkWritingTests
     }
 
     [Fact]
+    public async Task A_link_in_invalid_front_matter_is_not_waiting()
+    {
+        _notes.Add("notes/bad.md", "---\ntitle: Bad\nrelated: \"[[Card refunds]]\"\n---\n\nNo link.\n");
+        _notes.Add("notes/bad-body.md", "---\ntitle: Bad\n---\n\n[[Card refunds]]\n");
+
+        var saved = await SaveAsync("Card refunds", "x");
+
+        Assert.Equal(["notes/bad-body.md"], saved.Waiting.Select(path => path.Value));
+    }
+
+    [Fact]
     public async Task A_note_that_links_to_the_new_one_by_path_is_not_waiting()
     {
         _notes.Add("notes/a.md", Note("A", "note", null, "[[runbooks/deploy|Deploy]]"));

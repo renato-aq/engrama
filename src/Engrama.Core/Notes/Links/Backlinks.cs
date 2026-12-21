@@ -21,7 +21,7 @@ public static class Backlinks
     [
         .. scanned
             .Where(note => note.Path != target)
-            .Where(note => WikiLink.Extract(note.Note?.Body ?? note.Stored.Content)
+            .Where(note => WikiLink.Extract(note.Body)
                 .Any(link => !link.IsInNote && link.TargetPath == target))
             .OrderBy(note => note.Path.Value, StringComparer.Ordinal)
             .Select(note => new Backlink(note.Path, note.Title)),
