@@ -1,3 +1,4 @@
+using Engrama.Core.Notes;
 using Engrama.Infrastructure.Git;
 using Microsoft.Extensions.Configuration;
 using ModelContextProtocol.Client;
@@ -70,6 +71,52 @@ public sealed class KnowledgeBaseTests : IDisposable
     public void A_description_of_up_to_300_characters_is_accepted()
     {
         Assert.Equal(300, From("work", new string('a', 300)).Description!.Length);
+    }
+
+    // ADR-010, rule 7: the default kind of the base's new projects.
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(" ", null)]
+    [InlineData("goal", ProjectKind.Goal)]
+    [InlineData(" software ", ProjectKind.Software)]
+    public void The_default_project_kind_is_optional_and_validated(string? configured, ProjectKind? expected)
+    {
+        Assert.Equal(expected, From("personal", null, configured).DefaultProjectKind);
+    }
+
+    [Fact]
+    public void An_unknown_default_project_kind_stops_the_start()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => From("personal", null, "personal"));
+
+        Assert.Contains("Engrama:Notes:DefaultProjectKind must be one of: `software`, `goal`.", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_base_with_a_default_kind_says_so_once_and_gives_it_to_new_projects()
+    {
+        await using var factory = new EngramaFactory { Settings = new Dictionary<string, string?> { ["Engrama:Notes:Name"] = "personal", ["Engrama:Notes:DefaultProjectKind"] = "goal" } };
+        await using var client = await factory.ConnectAsync();
+
+        await CallAsync(client, "save_note", new() { ["title"] = "Run a marathon", ["type"] = "project", ["body"] = "## Goal" });
+        await CallAsync(client, "save_note", new() { ["title"] = "Engrama", ["type"] = "project", ["body"] = "## Overview", ["kind"] = "software" });
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(client.ServerInstructions!, "New projects in this base are `goal` projects unless the user says otherwise."));
+        Assert.Contains("\nkind: goal\n", File.ReadAllText(Path.Combine(factory.NotesPath, "projects/run-a-marathon/overview.md")), StringComparison.Ordinal);
+        Assert.Contains("\nkind: software\n", File.ReadAllText(Path.Combine(factory.NotesPath, "projects/engrama/overview.md")), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_base_without_a_default_kind_has_no_such_clause_and_saves_software_projects()
+    {
+        await using var factory = new EngramaFactory();
+        await using var client = await factory.ConnectAsync();
+
+        await CallAsync(client, "save_note", new() { ["title"] = "Payments", ["type"] = "project", ["body"] = "## Overview" });
+
+        Assert.DoesNotContain("New projects in this base", client.ServerInstructions, StringComparison.Ordinal);
+        Assert.Contains("A project has a kind: `software`, the default, or `goal`", client.ServerInstructions, StringComparison.Ordinal);
+        Assert.Contains("\nkind: software\n", File.ReadAllText(Path.Combine(factory.NotesPath, "projects/payments/overview.md")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -181,13 +228,14 @@ public sealed class KnowledgeBaseTests : IDisposable
     private static EngramaFactory Named() =>
         new() { Settings = new Dictionary<string, string?> { ["Engrama:Notes:Name"] = "personal", ["Engrama:Notes:Description"] = Description } };
 
-    private KnowledgeBase From(string? name, string? description) =>
+    private KnowledgeBase From(string? name, string? description, string? defaultProjectKind = null) =>
         KnowledgeBase.From(
             new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Engrama:Notes:Name"] = name,
                     ["Engrama:Notes:Description"] = description,
+                    ["Engrama:Notes:DefaultProjectKind"] = defaultProjectKind,
                 })
                 .Build(),
             _folder);

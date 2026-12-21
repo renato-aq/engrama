@@ -28,6 +28,7 @@ internal static class McpServerSetup
 
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton(knowledgeBase);
+        services.AddSingleton(new NoteDefaults(knowledgeBase.DefaultProjectKind ?? ProjectKinds.Default));
         services.AddSingleton(notes with { BaseName = knowledgeBase.Name });
         services.AddSingleton<GitNoteRepository>();
         services.AddSingleton<INoteRepository>(provider => provider.GetRequiredService<GitNoteRepository>());
@@ -98,6 +99,20 @@ internal static class McpServerSetup
         };
     }
 
+    // A project overview has one set of sections per kind (ADR-010, rule 9).
+    private static string SectionsText(NoteType type)
+    {
+        if (type == NoteType.Project)
+        {
+            return string.Join(
+                "; ",
+                Enum.GetValues<ProjectKind>().Select(kind => $"{ProjectKinds.NameOf(kind)} projects: {string.Join(", ", NoteTemplates.SectionsOf(type, kind))}"));
+        }
+
+        var sections = NoteTemplates.SectionsOf(type);
+        return sections.Count > 0 ? string.Join(", ", sections) : "free-form";
+    }
+
     private static string Instructions(KnowledgeBase knowledgeBase)
     {
         var instructions = new StringBuilder();
@@ -118,6 +133,21 @@ internal static class McpServerSetup
             - Link the notes that a note mentions: [[Note title]], [[Note title|shown text]] or [[Note title#Heading]]. Engrama stores each link by path, as [[path|Note title]], so the saved text differs from what you sent. Keep stored links as they are, and write a link by path when a title is ambiguous. read_note lists the notes that link to a note.
             - Saving suggests related notes: link only those that are really related, with update_note.
             - Notes that only make sense inside a project belong to that project. Knowledge that is useful in any project has no project.
+
+            """.ReplaceLineEndings("\n"));
+
+        // ADR-010, rules 10 and 11: guidance, not a rule, and one clause when the base has a default kind.
+        instructions
+            .Append("- A project has a kind: `software`, the default, or `goal`, for a project that is not software, such as a personal goal. ")
+            .Append("Software projects usually hold adr, runbook, incident, snippet and reference notes; goal projects usually hold plan, spec, meeting and note, ")
+            .Append("and study or reference only when they serve that goal. This is guidance, not a rule.");
+        if (knowledgeBase.DefaultProjectKind is { } defaultKind)
+        {
+            instructions.Append(CultureInfo.InvariantCulture, $" New projects in this base are `{ProjectKinds.NameOf(defaultKind)}` projects unless the user says otherwise.");
+        }
+
+        instructions.Append('\n').Append(
+            """
             - Write the note in the language the user is using. Section names may be translated.
             - Never store credentials, secrets or personal data of other people.
 
@@ -128,11 +158,10 @@ internal static class McpServerSetup
         foreach (var type in Enum.GetValues<NoteType>())
         {
             var guidance = NoteTypes.GuidanceOf(type);
-            var sections = NoteTemplates.SectionsOf(type);
             // Not AppendLine: the line ending would depend on the platform.
             instructions
                 .Append(CultureInfo.InvariantCulture, $"- {NoteTypes.NameOf(type)}: {guidance.WhenToUse} Example: \"{guidance.Example}\". ")
-                .Append(CultureInfo.InvariantCulture, $"Sections: {(sections.Count > 0 ? string.Join(", ", sections) : "free-form")}.")
+                .Append(CultureInfo.InvariantCulture, $"Sections: {SectionsText(type)}.")
                 .Append('\n');
         }
 

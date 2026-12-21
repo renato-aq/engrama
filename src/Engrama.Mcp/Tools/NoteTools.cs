@@ -31,7 +31,7 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         SaveNoteHandler handler,
         [Description("A short, specific title. It names the file, so recurring notes need the date in it.")]
         string title,
-        [Description("One of: adr, runbook, incident, snippet, meeting, study, reference, note, project, plan, spec. Choose it with the server instructions, which say when to use each type; note is the last resort, only when no other type fits. A project note creates a project named after its title. A plan note creates a plan named after its title, and a spec note belongs to a plan.")]
+        [Description("One of: adr, runbook, incident, snippet, meeting, study, reference, note, project, plan, spec. Choose it with the server instructions, which say when to use each type; note is the last resort, only when no other type fits. A project note creates a project named after its title, of the kind given by kind. A plan note creates a plan named after its title, and a spec note belongs to a plan.")]
         string type,
         [Description("The content in Markdown, without front matter or a top-level title. Follow the suggested sections of the type. Link the notes it mentions with [[Note title]]: Engrama stores each link by path, as [[path|Note title]].")]
         string body,
@@ -41,11 +41,13 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         string? project = null,
         [Description("Only for type spec, and then required: the folder name of an existing plan in the same project, or without a project when project is omitted. It is in the path returned when the plan was saved, such as migrate-to-ef-core for plans/migrate-to-ef-core/plan.md or projects/dirf/plans/migrate-to-ef-core/plan.md.")]
         string? plan = null,
+        [Description("Only for type project: software, or goal for a project that is not software, such as a personal goal. Without it, the default of the knowledge base.")]
+        string? kind = null,
         CancellationToken cancellationToken = default)
     {
         return results.RunAsync(
             "save_note",
-            () => handler.HandleAsync(new SaveNoteCommand(title, type, body, tags, project, plan), cancellationToken),
+            () => handler.HandleAsync(new SaveNoteCommand(title, type, body, tags, project, plan, kind), cancellationToken),
             saved => Describe($"Saved the note at `{saved.Path}`. Revision: `{saved.Revision}`.", Logged(saved)));
     }
 
@@ -80,7 +82,7 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         UpdateNoteHandler handler,
         [Description("The path of the note, as returned by read_note.")]
         string path,
-        [Description("The complete new text, front matter included. Keep the path, type, project, plan and created date. The title and tags may change. Keep stored links such as [[path|Note title]] as they are; new links may be written by title.")]
+        [Description("The complete new text, front matter included. Keep the path, type, project, plan and created date. The title, tags and the kind of a project may change. Keep stored links such as [[path|Note title]] as they are; new links may be written by title.")]
         string content,
         [Description("The revision returned by read_note.")]
         string revision,
@@ -110,13 +112,15 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         string? project = null,
         [Description("Only the plan with this folder name and its specs. Combine it with project to choose the plan of one project.")]
         string? plan = null,
+        [Description("Only the notes of the projects of this kind, overviews included: software or goal. With type project, it lists the projects of that kind.")]
+        string? kind = null,
         [Description("The maximum number of notes to return, from 1 to 500. The default is 100.")]
         int? limit = null,
         CancellationToken cancellationToken = default)
     {
         return results.RunAsync(
             "list_notes",
-            () => handler.HandleAsync(new ListNotesQuery(folder, type, tag, project, limit, plan), cancellationToken),
+            () => handler.HandleAsync(new ListNotesQuery(folder, type, tag, project, limit, plan, kind), cancellationToken),
             Describe);
     }
 

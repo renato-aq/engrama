@@ -16,7 +16,8 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
         "Engrama__Notes__Name": "personal",
-        "Engrama__Notes__Description": "The user's personal goals and private matters. General knowledge, such as studies, snippets and references, belongs in the work base"
+        "Engrama__Notes__Description": "The user's personal goals and private matters. General knowledge useful in any project belongs in the work base; what serves only a personal goal stays here",
+        "Engrama__Notes__DefaultProjectKind": "goal"
       }
     }
   }
