@@ -149,6 +149,83 @@ public class ReadNoteHandlerTests
         Assert.Equal(3, _notes.Reads);
     }
 
+    // Review finding 1: one unreadable note elsewhere does not stop read_note.
+    [Theory]
+    [InlineData(typeof(UnauthorizedAccessException))]
+    [InlineData(typeof(IOException))]
+    public async Task Another_note_that_cannot_be_read_only_costs_the_backlinks(Type exceptionType)
+    {
+        _notes.Add("runbooks/deploy.md", Note("Deploy", "Steps"));
+        _notes.Add("notes/a.md", Note("A", "[[runbooks/deploy|Deploy]]"));
+        _notes.Unreadable["notes/a.md"] = (Exception)Activator.CreateInstance(exceptionType, "Permission denied.")!;
+
+        var read = ResultAssert.Success(await ReadAsync("runbooks/deploy.md"));
+
+        Assert.False(read.BacklinksListed);
+        Assert.Empty(read.Backlinks);
+        Assert.Equal(_notes.Notes["runbooks/deploy.md"].Content, read.Note.Content);
+        Assert.Equal(_notes.Notes["runbooks/deploy.md"].Revision, read.Note.Revision);
+    }
+
+    [Fact]
+    public async Task The_note_that_cannot_be_read_still_fails()
+    {
+        _notes.Add("runbooks/deploy.md", Note("Deploy", "Steps"));
+        _notes.Unreadable["runbooks/deploy.md"] = new UnauthorizedAccessException("Permission denied.");
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => ReadAsync("runbooks/deploy.md"));
+    }
+
+    [Fact]
+    public async Task Other_failures_of_the_scan_are_not_hidden()
+    {
+        _notes.Add("runbooks/deploy.md", Note("Deploy", "Steps"));
+        _notes.Add("notes/a.md", Note("A", "x"));
+        _notes.Unreadable["notes/a.md"] = new InvalidOperationException("A bug.");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => ReadAsync("runbooks/deploy.md"));
+    }
+
+    // Review finding 2: a path in another case answers for the real path.
+    [Fact]
+    public async Task A_path_in_another_case_answers_for_the_real_path_with_its_backlinks()
+    {
+        var notes = new InMemoryNoteRepository { ReadsIgnoreCase = true };
+        notes.Add("runbooks/deploy.md", Note("Deploy", "Steps"));
+        notes.Add("notes/a.md", Note("A", "[[runbooks/deploy|Deploy]]"));
+        notes.Add("notes/b.md", Note("B", "[[Runbooks/Deploy|Deploy]]"));
+
+        var read = ResultAssert.Success(await new ReadNoteHandler(notes).HandleAsync("Runbooks/Deploy.md", TestContext.Current.CancellationToken));
+
+        Assert.Equal("runbooks/deploy.md", read.Note.Path.Value);
+        Assert.Equal(notes.Notes["runbooks/deploy.md"].Revision, read.Note.Revision);
+        Assert.Equal(["notes/a.md"], read.Backlinks.Select(backlink => backlink.Path.Value));
+    }
+
+    [Fact]
+    public async Task A_path_in_another_case_is_not_found_where_reads_respect_case()
+    {
+        _notes.Add("runbooks/deploy.md", Note("Deploy", "Steps"));
+
+        var result = await ReadAsync("Runbooks/Deploy.md");
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Equal(FailureKind.NotFound, failure.Kind);
+    }
+
+    // Review finding 3: a link inside invalid front matter is not in the body.
+    [Fact]
+    public async Task A_link_in_invalid_front_matter_does_not_count_but_one_in_its_body_does()
+    {
+        _notes.Add("runbooks/deploy.md", Note("Deploy", "Steps"));
+        _notes.Add("notes/bad-front-matter.md", "---\ntitle: Bad\nrelated: \"[[runbooks/deploy|Deploy]]\"\n---\n\nNo link.\n");
+        _notes.Add("notes/bad-with-body-link.md", "---\ntitle: Bad\n---\n\nSee [[runbooks/deploy|Deploy]].\n");
+
+        var read = ResultAssert.Success(await ReadAsync("runbooks/deploy.md"));
+
+        Assert.Equal([Backlink("notes/bad-with-body-link.md", "bad-with-body-link")], read.Backlinks);
+    }
+
     private static Backlink Backlink(string path, string title) => new(ResultAssert.Success(NotePath.Parse(path)), title);
 
     private static string Note(string title, string body) =>
