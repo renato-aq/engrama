@@ -142,6 +142,8 @@ runbooks/       restoring-a-postgresql-backup.md
 
 Built-in templates cover **project overviews**, **ADRs**, **runbooks**, **incident post-mortems**, **snippets**, **meeting notes**, **study notes**, **references**, **plans** and **specs**.
 
+Notes link to each other by title: `[[Payments Gateway]]`, `[[Deploy|the deploy runbook]]` or `[[Deploy#Rollback]]`. When a note is saved, Engrama resolves each link and stores it by path, with the title as the shown text: `[[projects/payments-gateway/overview|Payments Gateway]]`. A link it cannot resolve, or whose title several notes share, is kept as written and reported, and saving a note lists the notes that were waiting for its title ([ADR-008](docs/adr/008-links-between-notes.md)).
+
 ## Roadmap
 
 Each phase ships something usable *and* teaches one RAG or architecture concept.
@@ -173,7 +175,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - [x] Plan and spec notes, with specs stored inside their plan (ADR-007)
 - [x] Server instructions that say when to use each note type
 - [x] A `reference` note type for how a system, domain or API works
-- [ ] Links between notes, written by title (`[[Note title]]`) and stored by path so that they also work in Obsidian (ADR-008)
+- [x] Links between notes, written by title (`[[Note title]]`) and stored by path so that they also work in Obsidian (ADR-008)
 - [ ] Backlinks in `read_note`
 - [ ] Related notes suggested when saving
 - [x] Separate knowledge bases, one server instance per base, e.g. `work` and `personal` (ADR-009)
@@ -327,6 +329,15 @@ Each server tells the assistant which base it is and what belongs in it, and the
 **What the separation covers.** The files and Git history of each base, which can have different backups, and what a client sees: a client registered only with `engrama-work` cannot read or search personal notes.
 
 **What it does not cover.** Notes that the assistant reads are still sent to the LLM provider of the client, whichever base they come from. An assistant connected to both servers can copy content from one base to the other. There is no authentication until Phase 7, so any local process can connect to either port. A note saved to the wrong base stays in that base's Git history after it is moved or deleted.
+
+### 5. Open the notes in Obsidian (optional)
+
+The notes folder is a valid Obsidian vault, and the stored links render as the titles of their notes. Open the folder with **Open folder as vault**, then in **Settings → Files and links**:
+
+- set **New link format** to **Absolute path in vault**, so that links created in Obsidian keep the form Engrama stores. A link by shortest path, such as `[[overview|Payments Gateway]]`, is reported as unresolved the next time Engrama writes the note;
+- keep **Use [[Wikilinks]]** and **Automatically update internal links** on, so that a note moved in Obsidian keeps its links. A note moved outside Obsidian breaks the links to it.
+
+A link that is still unresolved appears in Obsidian as a link to a missing note. Clicking it creates an empty file outside Engrama's folders, so create the note through the assistant instead. Engrama ignores the `.obsidian` folder and never commits it; add it to `.gitignore` if you do not want to see it in `git status`.
 
 ### Development
 
