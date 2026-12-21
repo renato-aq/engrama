@@ -121,6 +121,55 @@ public sealed class ReadNoteToolTests : IAsyncLifetime
         Assert.Contains("must start with front matter", Text(whole), StringComparison.Ordinal);
     }
 
+    // A real file without read permission elsewhere in the base costs only the backlinks.
+    [Fact]
+    public async Task A_note_that_cannot_be_read_elsewhere_only_costs_the_backlinks()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        await SaveAsync("Deploy", "runbook", "Steps");
+        await SaveAsync("Weekly review", "meeting", "See [[Deploy]].");
+        var locked = Path.Combine(_factory.NotesPath, "meetings/weekly-review.md");
+        File.SetUnixFileMode(locked, UnixFileMode.None);
+
+        try
+        {
+            // Root reads any file, so there is nothing to show then.
+            if (CanRead(locked))
+            {
+                return;
+            }
+
+            var text = Text(await CallAsync("read_note", new() { ["path"] = "runbooks/deploy.md" }));
+
+            Assert.Matches(
+                "^Path: runbooks/deploy.md\nRevision: [0-9a-f]{16}\n"
+                + "Backlinks: could not be listed, because another note of the knowledge base could not be read. Not part of the note.\n\n"
+                + "---\ntitle: Deploy\n",
+                text);
+        }
+        finally
+        {
+            File.SetUnixFileMode(locked, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        }
+    }
+
+    private static bool CanRead(string file)
+    {
+        try
+        {
+            using var stream = File.OpenRead(file);
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     private async Task SaveAsync(string title, string type, string body)
     {
         var result = await CallAsync("save_note", new() { ["title"] = title, ["type"] = type, ["body"] = body });

@@ -178,7 +178,11 @@ internal sealed class NoteTools(ToolResults results)
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"Path: {read.Note.Path}\nRevision: {read.Note.Revision}\n");
 
-        if (read.TotalBacklinks > 0)
+        if (!read.BacklinksListed)
+        {
+            text.Append("Backlinks: could not be listed, because another note of the knowledge base could not be read. Not part of the note.\n");
+        }
+        else if (read.TotalBacklinks > 0)
         {
             var count = read.TotalBacklinks == 1 ? "1 note links" : string.Create(CultureInfo.InvariantCulture, $"{read.TotalBacklinks} notes link");
             var shown = read.Backlinks.Count < read.TotalBacklinks
