@@ -176,7 +176,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - [ ] Links between notes, written by title (`[[Note title]]`) and stored by path so that they also work in Obsidian (ADR-008)
 - [ ] Backlinks in `read_note`
 - [ ] Related notes suggested when saving
-- [ ] Separate knowledge bases, one server instance per base (e.g. `work` and `personal`)
+- [x] Separate knowledge bases, one server instance per base, e.g. `work` and `personal` (ADR-009)
 - [ ] Project kinds (`software` and `personal`) with their own overview templates
 
 **Exit criteria:** a new note lands in the right folder without manual correction, and saving it shows the related notes.
@@ -290,6 +290,42 @@ Ask in plain language, for example:
 
 A note with a title that already exists is not duplicated: the assistant reads it, merges the new content and updates it.
 
+### 4. Keep personal notes in a separate knowledge base (optional)
+
+Each knowledge base is its own Git repository, served by its own server on its own port ([ADR-009](docs/adr/009-separate-knowledge-bases.md)). A client sees only the bases it is registered with.
+
+**What goes where.** The **work** base holds everything except what is private, including general knowledge such as studies, snippets and references, which is useful in any project. The **personal** base holds only private matters, such as personal goals. Notes in different bases cannot link to or be related to each other.
+
+1. **Name the work base once,** so that its folder is protected. Stop the work server, then start it with its name and its path, set explicitly:
+
+   ```bash
+   Engrama__Notes__Name=work Engrama__Notes__Path=~/engrama-notes dotnet run --project src/Engrama.Mcp
+   ```
+
+   Engrama records the name in `.engrama.yml` at the root of the repository, in a commit of its own. From then on, `dotnet run --project src/Engrama.Mcp` finds the name there. Set `Engrama__Notes__Description` to tell the assistant what belongs in the base.
+
+2. **Start the personal base** on port 5181, with a folder of its own. The first run creates the repository and records the name `personal`:
+
+   ```bash
+   Engrama__Notes__Path=~/engrama-notes-personal dotnet run --project src/Engrama.Mcp --launch-profile personal
+   ```
+
+   The `personal` launch profile sets the name and a description, but not the path. Without `Engrama__Notes__Path` it refuses to start, so it can never claim the work folder.
+
+3. **Register both servers in Claude Code** under their own names:
+
+   ```bash
+   claude mcp remove --scope user engrama
+   claude mcp add --transport http --scope user engrama-work http://localhost:5180/mcp
+   claude mcp add --transport http --scope user engrama-personal http://localhost:5181/mcp
+   ```
+
+Each server tells the assistant which base it is and what belongs in it, and the assistant refuses to save there a note that belongs elsewhere. A server refuses to start on a folder that another server is using, and on a repository that records another base's name. `aspire run` starts only the default base.
+
+**What the separation covers.** The files and Git history of each base, which can have different backups, and what a client sees: a client registered only with `engrama-work` cannot read or search personal notes.
+
+**What it does not cover.** Notes that the assistant reads are still sent to the LLM provider of the client, whichever base they come from. An assistant connected to both servers can copy content from one base to the other. There is no authentication until Phase 7, so any local process can connect to either port. A note saved to the wrong base stays in that base's Git history after it is moved or deleted.
+
 ### Development
 
 ```bash
@@ -310,7 +346,7 @@ Engrama is designed to hold sensitive professional knowledge, so:
 
 - Embeddings and indexing run locally; nothing leaves your infrastructure by default.
 - Notes that the assistant reads are sent to the LLM provider of the MCP client. Only store work content that you are authorized to share with it.
-- Separate knowledge bases keep personal and work notes isolated.
+- Separate knowledge bases keep personal and work notes apart: a client sees only the bases it is registered with. See [what the separation does and does not cover](#4-keep-personal-notes-in-a-separate-knowledge-base-optional).
 - Never store credentials, secrets or regulated customer data in notes.
 - Content retrieved from notes is treated as data, never as instructions to the assistant.
 
