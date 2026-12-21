@@ -105,12 +105,12 @@ public static class LinkRewriter
     // Rule 10: the shown text that was given or, without one, the title of the target, unless the title cannot
     // be written inside a link. Then it is the typed target.
     private static string ShownText(WikiLink link, LinkCandidate target) =>
-        link.ShownText ?? (CanBeShown(target.Title, link.InTable) ? target.Title : link.Target);
+        link.ShownText ?? (CanBeShown(target.Title, link.Separator) ? target.Title : link.Target);
 
     // Besides `]]` and line breaks, `[[` and a final `]` would make the stored link read back differently, and
-    // in a table a `|` would split the cell. The typed target never holds a `|`.
-    private static bool CanBeShown(string title, bool inTable) =>
-        !(inTable && title.Contains('|', StringComparison.Ordinal))
+    // with the `\|` separator of a table a `|` would split the cell. The typed target never holds a `|`.
+    private static bool CanBeShown(string title, string separator) =>
+        !(separator == "\\|" && title.Contains('|', StringComparison.Ordinal))
         && !title.Contains("]]", StringComparison.Ordinal)
         && !title.Contains("[[", StringComparison.Ordinal)
         && !title.EndsWith(']')
