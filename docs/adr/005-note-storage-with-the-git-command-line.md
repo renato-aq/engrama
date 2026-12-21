@@ -53,10 +53,12 @@ studies/        rag-chunking-strategies.md
 | `snippet` | `snippets/` |
 | `meeting` | `meetings/` |
 | `study` | `studies/` |
+| `reference` | `references/` |
 | `note` | `notes/` |
 | `project` | `projects/<project>/overview.md` |
 
 Plans and specs, added later, are folders inside `plans/`: see [ADR-007](007-plans-and-specs.md).
+`reference` was added in Phase 1.5, on 2026-12-20, for notes that describe how a system, domain or API works.
 
 1. **File names are slugs:** lowercase ASCII letters, digits and hyphens, without accents, up to 80 characters plus `.md`. "Restoring a PostgreSQL backup" becomes `runbooks/restoring-a-postgresql-backup.md`.
 2. **A repeated title improves the existing note.** See [Repeated titles](#repeated-titles).
