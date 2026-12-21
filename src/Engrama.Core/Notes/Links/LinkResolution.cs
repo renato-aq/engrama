@@ -31,7 +31,7 @@ public sealed record LinkResolution(
         var name = hash < 0 ? link.Target : link.Target[..hash].TrimEnd();
         var pathText = name.EndsWith(NotePath.Extension, StringComparison.Ordinal) ? name : name + NotePath.Extension;
 
-        if (NotePath.Parse(pathText).TryGetValue(out var path, out _) && catalog.ByPath(path) is { } byPath)
+        if (link.TargetPath is { } path && catalog.ByPath(path) is { } byPath)
         {
             return new LinkResolution(LinkOutcome.Resolved, byPath, HeadingAfter(link.Target, hash), [], ByPath: true);
         }
