@@ -21,4 +21,4 @@ Each ADR is a short Markdown file named `NNN-short-title.md`, with these section
 | [005](005-note-storage-with-the-git-command-line.md) | Note storage with the Git command line | Accepted |
 | [006](006-expected-failures-as-results.md) | Expected failures as results | Accepted |
 | [007](007-plans-and-specs.md) | Plans and specs | Accepted |
-| [008](008-links-between-notes.md) | Links between notes | Proposed |
+| [008](008-links-between-notes.md) | Links between notes | Accepted |
