@@ -39,17 +39,17 @@ The forces at play:
 ### Templates and guidance
 
 9. **Each kind has its own overview template.** `software` keeps the current one: Overview, My role, Stack, Links, Current status. `goal` gets: Goal, Why it matters, Milestones, Current status, Links.
-10. **The server instructions give the project line both sets of sections,** and say which note types usually serve each kind, as guidance, not as a rule:
-    - **software projects:** `adr`, `runbook`, `incident`, `snippet` and `reference`, besides the others;
-    - **goal projects:** `plan`, `spec`, `meeting`, `note`, and `study` or `reference` when they serve that goal only;
-    - `plan`, `spec`, `meeting`, `study` and `note` fit both.
+10. **The server instructions give the project line both sets of sections,** and say which note types usually serve each kind, as guidance, not as a rule, in one line: "Any type fits either kind. adr, runbook, incident and snippet are mostly for software projects; in a goal project, a study or reference only when it serves that goal alone. This is guidance, not a rule."
 
     The guidance is not enforced: a goal project may need a runbook, such as the steps to renew a passport, and a software project has meetings. Refusing a note because of the kind of its project would be wrong exactly in those cases, and every save would have to read the overview of its project.
-11. **The base description and the kind say different things, once each.** The first line of the instructions, from the base (ADR-009), says what belongs in the base. The project line says what each kind looks like. When the base has a default kind, one clause says so ("New projects in this base are goal projects unless the user says otherwise"), instead of a second description of the base. Where the two could disagree, the base wins: the kind never makes a note belong in a base whose description excludes it. The description of the `personal` launch profile therefore says that general knowledge useful in any project belongs in the work base, and that what serves only a personal goal stays in the personal base, so that the base and the guidance on goal projects agree.
+11. **The base description and the kind say different things, once each.** The first line of the instructions, from the base (ADR-009), says what belongs in the base. The project line says what each kind looks like. The kind itself is explained once, in a line of "Saving notes", and not again in the guidance of the `project` type. That line ends with what to pass, which depends on the default of the base: without one, "Omit `kind` for a software project."; with one, such as in the personal base, "In this base `kind` defaults to `goal`: pass `software` for a software project." It never calls `software` "the default" where the base's default is another kind, and it is not a second description of the base. Where the two could disagree, the base wins: the kind never makes a note belong in a base whose description excludes it. The description of the `personal` launch profile therefore says that general knowledge useful in any project belongs in the work base, and that what serves only a personal goal stays in the personal base, so that the base and the guidance on goal projects agree.
 
 ### Listing
 
 12. **`list_notes` takes a `kind` filter** that returns the notes of the projects of that kind, their overviews included, as the `plan` filter returns a plan and its specs. Combined with `type: project`, it lists the projects of that kind. Notes without a project never match. The kind of each project is read from its overview in the same scan. `search_notes` does not take the filter yet.
+    - **The overview** is a note of type `project` with valid front matter that belongs to the project, by its `project` field; an overview written by hand without that field belongs to the project whose folder holds it.
+    - **Several overviews:** `projects/<project>/overview.md`, the one Engrama writes, decides the kind when it is a valid overview; otherwise the first overview in path order does. The other overviews are notes of that project and are listed with it.
+    - **No readable overview:** a project whose overview is missing or has invalid front matter has no kind, and its notes match neither kind. Guessing `software` would be worse than leaving them out.
 
 ### What stays possible
 
