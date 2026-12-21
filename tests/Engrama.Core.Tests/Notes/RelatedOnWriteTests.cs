@@ -47,6 +47,8 @@ public class RelatedOnWriteTests
 
         Assert.Empty(saved.Related);
         Assert.Empty(updated.Related);
+        Assert.IsType<InvalidOperationException>(saved.RelatedFailure);
+        Assert.IsType<InvalidOperationException>(updated.RelatedFailure);
         Assert.Equal(content, _notes.Notes[saved.Path.Value].Content);
         Assert.Equal(_notes.Notes[saved.Path.Value].Revision, updated.Revision);
     }
@@ -72,8 +74,29 @@ public class RelatedOnWriteTests
         var retagged = await UpdateAsync(saved.Path.Value, _notes.Notes[saved.Path.Value].Content.Replace("created:", "tags: [mtls]\ncreated:", StringComparison.Ordinal));
 
         Assert.Empty(bodyOnly.Related);
-        Assert.Equal(["runbooks/rotating-certificates.md"], retitled.Related.Select(note => note.Path.Value));
+        Assert.Equal(["runbooks/rotating-certificates.md", "studies/mtls.md"], retitled.Related.Select(note => note.Path.Value));
         Assert.Equal(["runbooks/rotating-certificates.md", "studies/mtls.md"], retagged.Related.Select(note => note.Path.Value));
+    }
+
+    [Fact]
+    public async Task A_successful_search_carries_no_failure()
+    {
+        Assert.Null((await SaveAsync("Rotating mTLS certificates", "Text.")).RelatedFailure);
+    }
+
+    // Review finding 5: the query is the words of the title and tags, not their spelling.
+    [Fact]
+    public async Task Reordered_tags_or_a_change_of_case_in_the_title_do_not_repeat_the_list()
+    {
+        var saved = await SaveAsync("Rotating mTLS certificates", "Text.", ["security", "mtls"]);
+
+        var reordered = await UpdateAsync(saved.Path.Value, _notes.Notes[saved.Path.Value].Content.Replace("tags: [security, mtls]", "tags: [mtls, security]", StringComparison.Ordinal));
+        var recased = await UpdateAsync(saved.Path.Value, _notes.Notes[saved.Path.Value].Content.Replace("title: Rotating mTLS certificates", "title: Rotating MTLS Certificates", StringComparison.Ordinal));
+
+        Assert.NotEmpty(saved.Related);
+        Assert.Contains("tags: [mtls, security]", _notes.Notes[saved.Path.Value].Content, StringComparison.Ordinal);
+        Assert.Empty(reordered.Related);
+        Assert.Empty(recased.Related);
     }
 
     [Fact]
@@ -96,9 +119,9 @@ public class RelatedOnWriteTests
         Assert.Equal((2, 7), (_notes.Lists, _notes.Reads));
     }
 
-    private async Task<SavedNote> SaveAsync(string title, string body) =>
+    private async Task<SavedNote> SaveAsync(string title, string body, IReadOnlyList<string>? tags = null) =>
         ResultAssert.Success(await new SaveNoteHandler(_notes, _time, new KeywordRelatedNotes())
-            .HandleAsync(new(title, "note", body, null, null), TestContext.Current.CancellationToken));
+            .HandleAsync(new(title, "note", body, tags, null), TestContext.Current.CancellationToken));
 
     private async Task<SavedNote> UpdateAsync(string path, string content) =>
         ResultAssert.Success(await new UpdateNoteHandler(_notes, new KeywordRelatedNotes())

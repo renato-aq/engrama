@@ -1,6 +1,7 @@
 using Engrama.Core.Notes.Links;
 using Engrama.Core.Notes.Related;
 using Engrama.Core.Notes.SaveNote;
+using Engrama.Core.Search;
 
 namespace Engrama.Core.Notes.UpdateNote;
 
@@ -103,18 +104,20 @@ public sealed class UpdateNoteHandler(INoteRepository notes, IRelatedNotes relat
             ? []
             : SavedNote.WaitingFor(path!, scanned, catalog);
 
-        // The suggestions depend only on the title and the tags, so they are shown again only when one of them
-        // changed, or when the note had no valid front matter before: otherwise every edit would repeat them.
+        // The suggestions depend only on the words of the title and the tags, so they are shown again only when
+        // those words changed, or when the note had no valid front matter before: otherwise every edit would
+        // repeat them. Reordered tags or a change of case or accents change no word.
         var previousMetadata = current.Note?.Metadata;
-        var queryChanged = previousMetadata is null
-            || previousMetadata.Title != metadata.Title
-            || !previousMetadata.Tags.SequenceEqual(metadata.Tags);
+        var queryChanged = previousMetadata is null || !QueryWords(previousMetadata).SetEquals(QueryWords(metadata));
         var relatedNotes = queryChanged
             ? await RelatedNotesFinder.FindAsync(related, path!, metadata, bodyStart < 0 ? content : body.Body, scanned, cancellationToken)
-            : [];
+            : new RelatedNotesResult([], null);
 
-        return new SavedNote(stored.Path, stored.Revision, body.Links, waiting, relatedNotes);
+        return new SavedNote(stored.Path, stored.Revision, body.Links, waiting, relatedNotes.Notes, relatedNotes.Failure);
     }
+
+    private static HashSet<string> QueryWords(NoteMetadata metadata) =>
+        [.. Keywords.Terms($"{metadata.Title} {string.Join(' ', metadata.Tags)}")];
 
     // The path follows from the type, the project and the plan, and moving notes is not supported yet.
     private static void CheckUnchanged(NoteMetadata previous, NoteMetadata next, List<string> problems)
