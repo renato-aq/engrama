@@ -31,6 +31,12 @@ public class NoteTemplatesTests
     }
 
     [Fact]
+    public void References_have_their_own_sections()
+    {
+        Assert.Equal(["Summary", "How it works", "Components", "Caveats", "Sources"], NoteTemplates.SectionsOf(NoteType.Reference));
+    }
+
+    [Fact]
     public void Plans_and_specs_have_their_own_sections()
     {
         Assert.Equal(["Goal", "Context", "Steps", "Risks", "Specs"], NoteTemplates.SectionsOf(NoteType.Plan));

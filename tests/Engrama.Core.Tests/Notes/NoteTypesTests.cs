@@ -40,6 +40,14 @@ public class NoteTypesTests
     [InlineData(NoteType.Spec, NoteType.Plan)]
     [InlineData(NoteType.Incident, NoteType.Runbook)]
     [InlineData(NoteType.Runbook, NoteType.Incident)]
+    [InlineData(NoteType.Reference, NoteType.Adr)]
+    [InlineData(NoteType.Adr, NoteType.Reference)]
+    [InlineData(NoteType.Reference, NoteType.Study)]
+    [InlineData(NoteType.Study, NoteType.Reference)]
+    [InlineData(NoteType.Reference, NoteType.Runbook)]
+    [InlineData(NoteType.Runbook, NoteType.Reference)]
+    [InlineData(NoteType.Reference, NoteType.Project)]
+    [InlineData(NoteType.Project, NoteType.Reference)]
     public void The_guidance_tells_neighbours_apart(NoteType type, NoteType neighbour)
     {
         Assert.Contains(NoteTypes.NameOf(neighbour), NoteTypes.GuidanceOf(type).WhenToUse, StringComparison.Ordinal);
@@ -52,6 +60,15 @@ public class NoteTypesTests
 
         Assert.Contains("proposed or taken", guidance, StringComparison.Ordinal);
         Assert.Contains("Proposed", NoteTemplates.For(NoteType.Adr), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_reference_comes_after_the_specific_knowledge_types_and_before_note()
+    {
+        var names = NoteTypes.Names.ToList();
+
+        Assert.Equal(names.IndexOf("study") + 1, names.IndexOf("reference"));
+        Assert.Equal(names.IndexOf("reference") + 1, names.IndexOf("note"));
     }
 
     [Fact]

@@ -62,7 +62,21 @@ public class ListNotesHandlerTests
     [InlineData("run", null, null, null, new string[0])]
     public async Task Combines_filters(string? folder, string? type, string? tag, string? project, string[] expected)
     {
+
         var list = ResultAssert.Success(await ListAsync(new(folder, type, tag, project, null)));
+
+        Assert.Equal(expected, list.Notes.Select(note => note.Path.Value));
+    }
+
+    [Theory]
+    [InlineData(null, new[] { "projects/payments/references/ledger.md", "references/oauth.md" })]
+    [InlineData("payments", new[] { "projects/payments/references/ledger.md" })]
+    public async Task Filters_references_by_type_and_project(string? project, string[] expected)
+    {
+        _notes.Add("references/oauth.md", Note("OAuth", "reference", "[]", null));
+        _notes.Add("projects/payments/references/ledger.md", Note("Ledger", "reference", "[]", "payments"));
+
+        var list = ResultAssert.Success(await ListAsync(new(null, "reference", null, project, null)));
 
         Assert.Equal(expected, list.Notes.Select(note => note.Path.Value));
     }

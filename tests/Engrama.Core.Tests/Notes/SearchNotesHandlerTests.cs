@@ -77,6 +77,16 @@ public class SearchNotesHandlerTests
     }
 
     [Fact]
+    public async Task Filters_references_by_type()
+    {
+        _notes.Add("references/certificate-chain.md", Note("Certificate chain", "reference", "[]", "Which certificate signs which."));
+
+        var results = ResultAssert.Success(await SearchAsync(new("certificate", "reference", null, null, null)));
+
+        Assert.Equal("references/certificate-chain.md", Assert.Single(results.Hits).Note.Path.Value);
+    }
+
+    [Fact]
     public async Task Applies_filters()
     {
         var results = ResultAssert.Success(await SearchAsync(new("certificate", "incident", "kubernetes", null, null)));

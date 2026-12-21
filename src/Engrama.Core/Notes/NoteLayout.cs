@@ -19,6 +19,7 @@ public static class NoteLayout
         NoteType.Snippet => "snippets",
         NoteType.Meeting => "meetings",
         NoteType.Study => "studies",
+        NoteType.Reference => "references",
         NoteType.Note => "notes",
         NoteType.Project => ProjectsFolder,
         NoteType.Plan => PlansFolder,
