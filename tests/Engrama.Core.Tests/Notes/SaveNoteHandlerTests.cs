@@ -569,6 +569,91 @@ public class SaveNoteHandlerTests
         Assert.Equal("old", Assert.Single(_notes.Notes).Value.Content);
     }
 
+    // ADR-013, rules 13 and 15. A link in another note does not make up for the one missing from `wiki.md`.
+    [Theory]
+    [InlineData("---\ntitle: Wiki\ntype: wiki\n---\n\n- [[empresas/other/overview|Other]]\n")]
+    [InlineData("---\ntitle: [\n---\n\nWritten by hand\n")]
+    public async Task A_new_wiki_page_without_a_link_in_the_main_page_gives_the_link_to_add(string main)
+    {
+        _notes.Add("wiki.md", main);
+        _notes.Add("notes/customers.md", "[[empresas/acme/overview|Acme]]");
+
+        var saved = ResultAssert.Success(await SaveAsync(new("Acme", "wiki", "## Summary\n", ["empresa"], null)));
+
+        Assert.Equal(new MissingWikiEntry("[[empresas/acme/overview|Acme]]"), saved.MissingWikiEntry);
+        Assert.Equal(main, _notes.Notes["wiki.md"].Content);
+    }
+
+    [Fact]
+    public async Task The_link_to_add_leaves_out_a_title_that_would_break_it()
+    {
+        _notes.Add("wiki.md", "x");
+
+        var saved = ResultAssert.Success(await SaveAsync(new("Acme [beta]", "wiki", "x", ["empresa"], null)));
+
+        Assert.Equal("[[empresas/acme-beta/overview|empresas/acme-beta/overview]]", saved.MissingWikiEntry?.Link);
+    }
+
+    [Fact]
+    public async Task A_new_wiki_page_already_linked_by_path_in_the_main_page_has_no_missing_entry()
+    {
+        _notes.Add("wiki.md", "- [[empresas/acme/overview|Our customer]]\n");
+
+        var saved = ResultAssert.Success(await SaveAsync(new("Acme", "wiki", "x", ["empresa"], null)));
+
+        Assert.Null(saved.MissingWikiEntry);
+        Assert.Empty(saved.Waiting);
+    }
+
+    // ADR-013, rule 13: the list of waiting notes already says what to do.
+    [Fact]
+    public async Task A_main_page_waiting_for_the_new_page_is_only_listed_as_waiting()
+    {
+        _notes.Add("wiki.md", "- [[Acme]]\n");
+
+        var saved = ResultAssert.Success(await SaveAsync(new("Acme", "wiki", "x", ["empresa"], null)));
+
+        Assert.Equal("wiki.md", Assert.Single(saved.Waiting).Value);
+        Assert.Null(saved.MissingWikiEntry);
+    }
+
+    // An ambiguous link leads nowhere, so `wiki.md` is not waiting and the entry is still missing.
+    [Fact]
+    public async Task An_ambiguous_link_in_the_main_page_does_not_count_as_the_entry()
+    {
+        _notes.Add("wiki.md", "- [[Acme]]\n");
+        _notes.Add("references/acme.md", "---\ntitle: Acme\ntype: reference\ncreated: 2026-12-01\n---\n\nx\n");
+
+        var saved = ResultAssert.Success(await SaveAsync(new("Acme", "wiki", "x", ["empresa"], null)));
+
+        Assert.Empty(saved.Waiting);
+        Assert.Equal("[[empresas/acme/overview|Acme]]", saved.MissingWikiEntry?.Link);
+    }
+
+    // ADR-013, rule 14. A page in the old layout is not the main page.
+    [Fact]
+    public async Task A_new_wiki_page_without_a_main_page_reports_that_it_does_not_exist()
+    {
+        _notes.Add("wiki/wiki.md", "[[empresas/acme/overview|Acme]]");
+
+        var saved = ResultAssert.Success(await SaveAsync(new("Acme", "wiki", "x", ["empresa"], null)));
+
+        Assert.Equal(new MissingWikiEntry(Link: null), saved.MissingWikiEntry);
+        Assert.False(_notes.Notes.ContainsKey("wiki.md"));
+    }
+
+    [Fact]
+    public async Task The_main_page_and_notes_of_other_types_have_no_missing_entry()
+    {
+        var before = ResultAssert.Success(await SaveAsync(new("Invoice rules", "reference", "x", null, null)));
+        var main = ResultAssert.Success(await SaveAsync(new("Wiki", "wiki", "x", null, null)));
+        var after = ResultAssert.Success(await SaveAsync(new("Tax rules", "reference", "x", ["empresa"], null)));
+
+        Assert.Null(before.MissingWikiEntry);
+        Assert.Null(main.MissingWikiEntry);
+        Assert.Null(after.MissingWikiEntry);
+    }
+
     private Task<Engrama.Core.Result<SavedNote>> SaveAsync(SaveNoteCommand command) =>
         _handler.HandleAsync(command, TestContext.Current.CancellationToken);
 }

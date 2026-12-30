@@ -21,12 +21,19 @@ public sealed record SaveNoteCommand(
 /// <param name="Existing">The groups that already existed, in alphabetical order, so that the user notices a typo.</param>
 public sealed record NewGroup(string Name, IReadOnlyList<string> Existing);
 
+/// <summary>
+/// A new wiki page that no link in <c>wiki.md</c> leads to (ADR-013, rules 13 and 14).
+/// </summary>
+/// <param name="Link">The link to add to <c>wiki.md</c>, by path, or null when there is no <c>wiki.md</c>.</param>
+public sealed record MissingWikiEntry(string? Link);
+
 /// <param name="Revision">The revision of the stored content, links rewritten.</param>
 /// <param name="Links">What happened to the links of the note (ADR-008, rule 14).</param>
 /// <param name="Waiting">Other notes with links that writing them again would point to this note (rule 15).</param>
 /// <param name="Related">Existing notes most like this one, that it does not link to yet (ADR-008).</param>
 /// <param name="RelatedFailure">Why the related notes could not be found, for the log. The write succeeded.</param>
 /// <param name="NewGroup">The group that the note created, or null (ADR-012, rule 14).</param>
+/// <param name="MissingWikiEntry">Set when the note is a new wiki page and there is something to say about its entry in <c>wiki.md</c>.</param>
 public sealed record SavedNote(
     NotePath Path,
     string Revision,
@@ -34,7 +41,8 @@ public sealed record SavedNote(
     IReadOnlyList<NotePath> Waiting,
     IReadOnlyList<RelatedNote> Related,
     Exception? RelatedFailure = null,
-    NewGroup? NewGroup = null)
+    NewGroup? NewGroup = null,
+    MissingWikiEntry? MissingWikiEntry = null)
 {
     /// <summary>
     /// The notes, other than <paramref name="self"/>, with a link that now resolves to it, each with its own
@@ -142,10 +150,36 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
             return path.Value == NoteLayout.WikiFile ? MainWikiPageTaken() : TitleTaken(path);
         }
 
+        var waiting = SavedNote.WaitingFor(path, scanned, catalog);
+        var missingEntry = metadata.Type == NoteType.Wiki ? MissingEntryOf(self, scanned, waiting) : null;
         var relatedNotes = await RelatedNotesFinder.FindAsync(related, stored.Path, metadata, body.Body, scanned, cancellationToken);
 
         return new SavedNote(
-            stored.Path, stored.Revision, body.Links, SavedNote.WaitingFor(path, scanned, catalog), relatedNotes.Notes, relatedNotes.Failure, newGroup);
+            stored.Path, stored.Revision, body.Links, waiting, relatedNotes.Notes, relatedNotes.Failure, newGroup, missingEntry);
+    }
+
+    // Null when `wiki.md` links to the page, or waits for it, which the result already reports (ADR-013, rule 13).
+    private static MissingWikiEntry? MissingEntryOf(
+        LinkCandidate page, IReadOnlyList<ScannedNote> scanned, IReadOnlyList<NotePath> waiting)
+    {
+        if (page.Path.Value == NoteLayout.WikiFile)
+        {
+            return null;
+        }
+
+        if (scanned.FirstOrDefault(note => note.Path.Value == NoteLayout.WikiFile) is not { } main)
+        {
+            return new MissingWikiEntry(Link: null);
+        }
+
+        if (waiting.Contains(main.Path) || Backlinks.To(page.Path, [main]).Count > 0)
+        {
+            return null;
+        }
+
+        // Built as the stored form of a link by path, so that a title that cannot be shown in a link is left out.
+        var target = page.Path.Value[..^NotePath.Extension.Length];
+        return new MissingWikiEntry(LinkRewriter.Stored(new WikiLink(0, $"[[{target}]]", target, ShownText: null), page, heading: null));
     }
 
     /// <summary>
