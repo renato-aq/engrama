@@ -179,7 +179,7 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
         {
             problems.Add(
                 "`group` is only for notes of type `project`, where it says which group the new project is created in. "
-                + "Omit `group`: a note goes to the folder of its `project`, wherever that is.");
+                + "Omit `group`: any other note names at most its `project`, never the group.");
         }
         else if (group is not null && !Slug.IsValid(group))
         {
