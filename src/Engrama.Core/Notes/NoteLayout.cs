@@ -10,8 +10,20 @@ public static class NoteLayout
     public const string PlansFolder = "plans";
     public const string PlanFile = "plan.md";
     public const string SpecsFolder = "specs";
-    public const string WikiFolder = "wiki";
+    /// <summary>
+    /// The slug of the title that saves the main page of the wiki (ADR-013, rule 6).
+    /// </summary>
+    public const string WikiSlug = "wiki";
 
+    /// <summary>
+    /// The main page of the wiki, at the root, one per base (ADR-013, rule 1).
+    /// </summary>
+    public const string WikiFile = $"{WikiSlug}{NotePath.Extension}";
+
+    /// <summary>
+    /// The folder of the notes of a type. The type <see cref="NoteType.Wiki"/> has none, because the category of
+    /// a page defines its folder (ADR-013, rule 3).
+    /// </summary>
     public static string FolderOf(NoteType type) => type switch
     {
         NoteType.Adr => "adrs",
@@ -22,7 +34,6 @@ public static class NoteLayout
         NoteType.Study => "studies",
         NoteType.Reference => "references",
         NoteType.Note => "notes",
-        NoteType.Wiki => WikiFolder,
         NoteType.Project => ProjectsFolder,
         NoteType.Plan => PlansFolder,
         NoteType.Spec => SpecsFolder,
@@ -31,8 +42,9 @@ public static class NoteLayout
 
     /// <summary>
     /// The path of a new note. The slug of the title must not be empty. A plan is a folder named after its
-    /// title, and its specs go inside it (ADR-007). The wiki page of a project is named after the project and stays
-    /// outside its folder (ADR-011, rule 3).
+    /// title, and its specs go inside it (ADR-007). A wiki page is a folder named after its
+    /// title, inside the folder of its only category, or the main page, with no category and the title "Wiki"
+    /// (ADR-013, rules 5 and 6).
     /// </summary>
     /// <param name="project">
     /// The folder of the project that the metadata names, which may be inside a group (ADR-012, rule 8), or null
@@ -46,9 +58,7 @@ public static class NoteLayout
             NoteType.Project => $"{PrefixOf(project)}{OverviewFile}",
             NoteType.Plan => PlanPathFor(project, slug),
             NoteType.Spec => $"{PlanFolder(project, metadata.Plan!)}{SpecsFolder}/{slug}{NotePath.Extension}",
-            NoteType.Wiki => metadata.Project is { } name
-                ? $"{WikiFolder}/{ProjectsFolder}/{name}{NotePath.Extension}"
-                : $"{WikiFolder}/{slug}{NotePath.Extension}",
+            NoteType.Wiki => WikiPathFor(metadata, slug),
             _ => $"{PrefixOf(project)}{FolderOf(metadata.Type)}/{slug}{NotePath.Extension}",
         };
 
@@ -96,6 +106,13 @@ public static class NoteLayout
             _ => null,
         },
         _ => null,
+    };
+
+    private static string WikiPathFor(NoteMetadata metadata, string slug) => WikiCategories.In(metadata.Tags) switch
+    {
+        [var category] => $"{category.Folder}/{slug}/{OverviewFile}",
+        [] when slug == WikiSlug => WikiFile,
+        _ => throw new ArgumentException("A new wiki page has one category, or is the main page.", nameof(metadata)),
     };
 
     private static string PrefixOf(ProjectFolder? project) => project is null ? "" : $"{project.Path}/";

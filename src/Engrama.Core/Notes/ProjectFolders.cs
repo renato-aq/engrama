@@ -5,8 +5,9 @@ namespace Engrama.Core.Notes;
 /// </summary>
 public sealed class ProjectFolders
 {
+    // The wiki has no folder now, but bases in the old layout still have `wiki/` (ADR-013, rule 18).
     private static readonly HashSet<string> _reservedNames =
-        [.. Enum.GetValues<NoteType>().Select(NoteLayout.FolderOf)];
+        [.. Enum.GetValues<NoteType>().Where(type => type != NoteType.Wiki).Select(NoteLayout.FolderOf), "wiki"];
 
     private readonly HashSet<string> _groups;
 

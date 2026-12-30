@@ -242,6 +242,19 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Equal("Add runbooks/restoring-a-backup.md\n", _factory.Git("log", "--format=%s"));
     }
 
+    // ADR-013, rule 1.
+    [Fact]
+    public async Task Saves_the_main_page_of_the_wiki_at_the_root_in_one_commit()
+    {
+        var result = await SaveAsync(new() { ["title"] = "Wiki", ["type"] = "wiki", ["body"] = "## Summary\n" });
+
+        Assert.NotEqual(true, result.IsError);
+        Assert.Contains("`wiki.md`", Text(result), StringComparison.Ordinal);
+        Assert.StartsWith("---\ntitle: Wiki\ntype: wiki\n", File.ReadAllText(Path.Combine(_factory.NotesPath, "wiki.md")), StringComparison.Ordinal);
+        Assert.Equal("Add wiki.md\n", _factory.Git("log", "--format=%s"));
+        Assert.Equal("wiki.md\n", _factory.Git("ls-files"));
+    }
+
     [Fact]
     public async Task Expected_failures_reach_the_assistant_with_their_message()
     {

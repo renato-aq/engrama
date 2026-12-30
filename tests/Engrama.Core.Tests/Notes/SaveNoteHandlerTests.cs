@@ -320,7 +320,6 @@ public class SaveNoteHandlerTests
 
     [Theory]
     [InlineData("Invoice rules", "reference", "billing", null)]
-    [InlineData("Billing wiki", "wiki", "billing", null)]
     [InlineData("001 Create the DbContext", "spec", "billing", "migrate")]
     [InlineData("Billing", "project", null, null)]
     public async Task Refuses_to_save_in_a_project_that_is_in_two_folders(string title, string type, string? project, string? plan)
@@ -401,12 +400,14 @@ public class SaveNoteHandlerTests
     // ADR-012, rule 12.
     [Theory]
     [InlineData("Deploy", "runbook", "acme", "`group` is only for notes of type `project`")]
+    [InlineData("Wiki", "wiki", "acme", "a wiki page names neither a project nor a group")]
     [InlineData("Billing", "project", "a/b", "lowercase letters, digits and hyphens, such as `a-b`")]
     [InlineData("Billing", "project", "Acme", "lowercase letters, digits and hyphens, such as `acme`")]
     [InlineData("Billing", "project", "billing", "`group` has the name of the project being created")]
     [InlineData("Billing", "project", "wiki", "`group` is `wiki`, a name reserved")]
     [InlineData("References", "project", null, "the project `references`, a name reserved")]
     [InlineData("References", "project", "acme", "the project `references`, a name reserved")]
+    [InlineData("Wiki", "project", null, "the project `wiki`, a name reserved")]
     [InlineData("Beta", "project", null, "set `group` to `beta`")]
     [InlineData("Billing", "project", "engrama", "`engrama` is an existing project, in `projects/engrama`")]
     [InlineData("Billing", "project", "store", "`store` is an existing project, in `projects/beta/store`")]
@@ -462,76 +463,110 @@ public class SaveNoteHandlerTests
         Assert.Null(saved.NewGroup);
     }
 
-    [Fact]
-    public async Task Saves_a_wiki_page_about_a_general_subject_in_the_wiki()
-    {
-        var saved = ResultAssert.Success(await SaveAsync(new("JWT", "wiki", "## Summary\n", null, null)));
-
-        Assert.Equal("wiki/jwt.md", saved.Path.Value);
-    }
-
-    // ADR-011, rule 3: neither the title nor the group is in the path.
+    // ADR-013, rules 3 and 5: only the category decides the folder, among any other tags.
     [Theory]
-    [InlineData("projects/billing/overview.md")]
-    [InlineData("projects/acme/billing/overview.md")]
-    public async Task Saves_the_wiki_page_of_a_project_under_the_name_of_the_project(string overview)
+    [InlineData("conceito", "conceitos/acme/overview.md")]
+    [InlineData("pessoa", "pessoas/acme/overview.md")]
+    [InlineData("empresa", "empresas/acme/overview.md")]
+    [InlineData("ferramenta", "ferramentas/acme/overview.md")]
+    [InlineData("processo", "processos/acme/overview.md")]
+    [InlineData(" #Empresa ", "empresas/acme/overview.md")]
+    public async Task Saves_a_wiki_page_in_the_folder_of_its_category(string category, string expected)
     {
-        _notes.Add(overview, "x");
+        var saved = ResultAssert.Success(await SaveAsync(new("Acme", "wiki", "## Summary\n", ["cliente", category], null)));
 
-        var saved = ResultAssert.Success(await SaveAsync(new("Wiki of the invoices", "wiki", "## Summary\n", null, "billing")));
-
-        Assert.Equal("wiki/projects/billing.md", saved.Path.Value);
-        Assert.Contains("project: billing\n", _notes.Notes[saved.Path.Value].Content, StringComparison.Ordinal);
+        Assert.Equal(expected, saved.Path.Value);
+        Assert.Equal(expected, Assert.Single(_notes.Notes).Key);
     }
 
-    // ADR-011, rule 5: another title would lead to the same path, so the message must not suggest one.
-    [Fact]
-    public async Task Refuses_a_second_wiki_page_of_a_project_whatever_its_title()
+    // ADR-013, rule 6.
+    [Theory]
+    [InlineData("Wiki", null, "wiki.md")]
+    [InlineData(" WIKI! ", "inicio", "wiki.md")]
+    [InlineData("Wiki", "conceito", "conceitos/wiki/overview.md")]
+    public async Task Only_the_title_wiki_without_a_category_saves_the_main_page(string title, string? tag, string expected)
     {
-        _notes.Add("projects/acme/billing/overview.md", "x");
-        _notes.Add("wiki/projects/billing.md", "old");
+        var saved = ResultAssert.Success(await SaveAsync(new(title, "wiki", "## Summary\n", tag is null ? null : [tag], null)));
 
-        var result = await SaveAsync(new("Everything about invoices", "wiki", "new", null, "billing"));
+        Assert.Equal(expected, saved.Path.Value);
+    }
+
+    // ADR-013, rule 7.
+    [Theory]
+    [InlineData("mTLS", new string[0], "`tags` must have the category")]
+    [InlineData("mTLS", new[] { "conceitos" }, "`tags` must have the category")]
+    [InlineData("Acme", new[] { "empresa", "#Conceito" }, "more than one wiki category: `conceito`, `empresa`.")]
+    [InlineData("Wiki", new[] { "empresa", "conceito" }, "more than one wiki category: `conceito`, `empresa`.")]
+    public async Task Refuses_a_wiki_page_without_exactly_one_category(string title, string[] tags, string problem)
+    {
+        var message = ResultAssert.Invalid(await SaveAsync(new(title, "wiki", "x", tags, null)));
+
+        Assert.Contains(problem, message, StringComparison.Ordinal);
+        Assert.Contains("one of `conceito`, `pessoa`, `empresa`, `ferramenta`, `processo`", message, StringComparison.Ordinal);
+        Assert.Contains("main page of the wiki", message, StringComparison.Ordinal);
+        Assert.Contains("\"Wiki\"", message, StringComparison.Ordinal);
+        Assert.Empty(_notes.Notes);
+    }
+
+    // ADR-013, rule 7: any project gets this one problem, never the advice to create it or to correct its name.
+    [Theory]
+    [InlineData("Acme", "empresa", "billing")]
+    [InlineData("Acme", "empresa", "website")]
+    [InlineData("Acme", "empresa", "Web Site")]
+    [InlineData("Wiki", "inicio", "billing")]
+    public async Task Refuses_a_wiki_page_with_a_project_whether_or_not_it_exists(string title, string tag, string project)
+    {
+        _notes.Add("projects/billing/overview.md", "x");
+
+        var message = ResultAssert.Invalid(await SaveAsync(new(title, "wiki", "x", [tag], project)));
+
+        Assert.Contains("a project has no wiki page, and `wiki.md` links to its overview", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n", message, StringComparison.Ordinal);
+        Assert.Single(_notes.Notes);
+    }
+
+    [Fact]
+    public async Task Reports_the_problems_of_a_wiki_page_with_the_others()
+    {
+        var message = ResultAssert.Invalid(await SaveAsync(new("mTLS", "wiki", null, null, "billing")));
+
+        Assert.Contains("`tags` must have the category", message, StringComparison.Ordinal);
+        Assert.Contains("a project has no wiki page", message, StringComparison.Ordinal);
+        Assert.Contains("`body` is required", message, StringComparison.Ordinal);
+    }
+
+    // ADR-013, rule 7: there is only one main page, so the message must not suggest another title.
+    [Fact]
+    public async Task Refuses_a_second_main_page_of_the_wiki()
+    {
+        _notes.Add("wiki.md", "old");
+
+        var result = await SaveAsync(new("Wiki", "wiki", "new", null, null));
 
         Assert.False(result.TryGetValue(out _, out var failure));
         Assert.Equal(FailureKind.Conflict, failure.Kind);
-        Assert.Contains("`wiki/projects/billing.md`", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("`wiki.md`", failure.Message, StringComparison.Ordinal);
         Assert.Contains("`read_note`", failure.Message, StringComparison.Ordinal);
         Assert.Contains("`update_note`", failure.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("title", failure.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal("old", _notes.Notes["wiki/projects/billing.md"].Content);
-        Assert.Equal(2, _notes.Notes.Count);
+        Assert.Equal("old", Assert.Single(_notes.Notes).Value.Content);
     }
 
-    [Fact]
-    public async Task A_taken_title_of_a_general_wiki_page_still_suggests_a_more_specific_one()
+    // The subject "Wiki" is not the main page, so it gets the usual message too.
+    [Theory]
+    [InlineData("Acme", "empresa", "empresas/acme/overview.md")]
+    [InlineData("Wiki", "conceito", "conceitos/wiki/overview.md")]
+    public async Task A_taken_subject_of_a_category_cites_its_page_and_suggests_a_more_specific_title(string title, string category, string path)
     {
-        _notes.Add("wiki/jwt.md", "old");
+        _notes.Add(path, "old");
 
-        var result = await SaveAsync(new("JWT", "wiki", "new", null, null));
+        var result = await SaveAsync(new(title, "wiki", "new", [category], null));
 
         Assert.False(result.TryGetValue(out _, out var failure));
         Assert.Equal(FailureKind.Conflict, failure.Kind);
-        Assert.Contains("`wiki/jwt.md`", failure.Message, StringComparison.Ordinal);
+        Assert.Contains($"`{path}`", failure.Message, StringComparison.Ordinal);
         Assert.Contains("more specific title", failure.Message, StringComparison.Ordinal);
-        Assert.Equal("old", _notes.Notes["wiki/jwt.md"].Content);
-    }
-
-    // ADR-011, rule 4: the wiki page written by hand does not make `website` a project.
-    [Fact]
-    public async Task Refuses_a_wiki_page_of_an_unknown_project_and_lists_the_existing_ones()
-    {
-        _notes.Add("projects/acme/billing/overview.md", "x");
-        _notes.Add("projects/engrama/overview.md", "x");
-        _notes.Add("wiki/projects/website.md", "x");
-
-        var result = await SaveAsync(new("Website wiki", "wiki", "x", null, "website"));
-
-        Assert.False(result.TryGetValue(out _, out var failure));
-        Assert.Equal(FailureKind.NotFound, failure.Kind);
-        Assert.Contains(
-            "The project `website` does not exist. The existing projects are: `billing`, `engrama`.", failure.Message, StringComparison.Ordinal);
-        Assert.Equal(3, _notes.Notes.Count);
+        Assert.Equal("old", Assert.Single(_notes.Notes).Value.Content);
     }
 
     private Task<Engrama.Core.Result<SavedNote>> SaveAsync(SaveNoteCommand command) =>

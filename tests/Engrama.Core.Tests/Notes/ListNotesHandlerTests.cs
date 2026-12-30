@@ -112,9 +112,10 @@ public class ListNotesHandlerTests
         Assert.Equal(expected, list.Notes.Select(note => note.Path.Value));
     }
 
-    // ADR-011: the wiki page of a project is outside its folder, so only this filter lists it with the project.
+    // The wiki page of a project is in the old layout: new ones are refused, but the existing ones stay valid
+    // (ADR-013, rules 4 and 8). It is outside the folder of the project, so only this filter lists it with the project.
     [Fact]
-    public async Task The_project_filter_returns_the_wiki_page_of_the_project()
+    public async Task The_project_filter_returns_the_wiki_page_of_the_project_in_the_old_layout()
     {
         _notes.Add("projects/acme/billing/overview.md", Note("Billing", "project", "[]", "billing"));
         _notes.Add("wiki/projects/billing.md", Note("Billing wiki", "wiki", "[]", "billing"));
