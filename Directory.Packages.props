@@ -12,7 +12,7 @@
   </ItemGroup>
 
   <ItemGroup Label="Core">
-    <PackageVersion Include="YamlDotNet" Version="18.1.0" />
+    <PackageVersion Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
 
   <ItemGroup Label="MCP">
