@@ -150,6 +150,7 @@ public class UpdateNoteHandlerTests
     [InlineData("empresas/acme/overview.md", "empresa", "banking", "add `empresa`")]
     [InlineData("empresas/acme/overview.md", "empresa", "empresa, pessoa", "keep `empresa` and remove `pessoa`")]
     [InlineData("conceitos/mtls/overview.md", "conceito", "ferramenta", "use `conceito` instead of `ferramenta`")]
+    [InlineData("empresas/acme/overview-acme.md", "empresa", "pessoa", "use `empresa` instead of `pessoa`")]
     public async Task A_wiki_page_cannot_leave_the_category_of_its_folder(string path, string category, string newTags, string fix)
     {
         var original = Page($"type: wiki\ntags: [{category}]");
@@ -196,6 +197,8 @@ public class UpdateNoteHandlerTests
     [InlineData("empresas/acme.md", "type: wiki")]
     [InlineData("empresas/acme/history.md", "type: wiki")]
     [InlineData("empresas/acme/history/overview.md", "type: wiki")]
+    [InlineData("empresas/acme/overview-other.md", "type: wiki")]
+    [InlineData("empresas/acme/history/overview-history.md", "type: wiki")]
     [InlineData(CompanyPath, "type: reference")]
     public async Task Other_notes_need_no_category(string path, string fields)
     {

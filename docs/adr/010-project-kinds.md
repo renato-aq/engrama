@@ -53,6 +53,8 @@ The forces at play:
 
     Project groups, added later, change where the overview of a project may be: see [ADR-012](012-project-groups.md).
 
+    The overview that Engrama writes is now `overview-<project>.md`, and `overview.md` is still recognized: see [ADR-014](014-overview-file-names.md).
+
 ### What stays possible
 
 13. **Areas** can be added later as their own type and folder, such as `areas/<area>/overview.md`, because an area has no end and is not a project. They are not a kind of project, so this decision does not stand in their way.

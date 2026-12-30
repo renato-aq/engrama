@@ -18,6 +18,8 @@ The forces at play:
 
 Projects no longer have wiki pages, which changes rules 8 and 18 and the risk about moving a project to another group: see [ADR-013](013-wiki-layout.md).
 
+The overview of a project is now `overview-<project>.md`, and `overview.md` is still recognized, which changes rules 4, 5, 12 and 13, the diagram and the consequences that name the file: see [ADR-014](014-overview-file-names.md).
+
 ### The group is a folder
 
 1. **A group is a folder inside `projects/` that holds projects.** A project in a group is at `projects/<group>/<project>/`, and one without a group stays at `projects/<project>/`. There is one level only: no group inside a group.

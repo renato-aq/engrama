@@ -60,6 +60,59 @@ public class ProjectFoldersTests
         Assert.Equal(["acme"], folders.Groups);
     }
 
+    // ADR-014, rule 5: `overview-<folder>.md` counts the same as `overview.md`.
+    [Fact]
+    public void Finds_a_project_in_a_group_by_an_overview_with_the_name_of_its_folder()
+    {
+        var folders = From("projects/acme/billing/overview-billing.md");
+
+        Assert.Equal([new ProjectFolder("billing", "acme")], folders.Projects);
+        Assert.Equal(["acme"], folders.Groups);
+    }
+
+    [Theory]
+    [InlineData("projects/acme/billing/overview-billing.md")]
+    [InlineData("projects/acme/billing/overview.md")]
+    public void Finds_nothing_below_a_project_whose_overview_has_the_name_of_its_folder(string below)
+    {
+        var folders = From(below, "projects/acme/overview-acme.md");
+
+        Assert.Equal([new ProjectFolder("acme", null)], folders.Projects);
+        Assert.Empty(folders.Groups);
+    }
+
+    [Fact]
+    public void Finds_the_projects_of_a_group_with_either_name_of_overview()
+    {
+        var folders = From("projects/acme/billing/overview.md", "projects/acme/website/overview-website.md");
+
+        Assert.Equal([new ProjectFolder("billing", "acme"), new ProjectFolder("website", "acme")], folders.Projects);
+        Assert.Equal(["acme"], folders.Groups);
+    }
+
+    [Fact]
+    public void Finds_a_project_in_a_group_once_when_it_has_both_overviews()
+    {
+        var folders = From("projects/acme/billing/overview-billing.md", "projects/acme/billing/overview.md");
+
+        Assert.Equal([new ProjectFolder("billing", "acme")], folders.Projects);
+    }
+
+    // Beside a real project of the group, none of these paths is an overview.
+    [Theory]
+    [InlineData("projects/acme/overview-other.md")]
+    [InlineData("projects/acme/overview-billing.md")]
+    [InlineData("projects/acme/website/overview-other.md")]
+    [InlineData("projects/acme/website/overview-acme.md")]
+    [InlineData("projects/acme/plans/overview-plans.md")]
+    public void Ignores_an_overview_with_another_name_or_in_a_reserved_folder(string path)
+    {
+        var folders = From("projects/acme/billing/overview-billing.md", path);
+
+        Assert.Equal([new ProjectFolder("billing", "acme")], folders.Projects);
+        Assert.Equal(["acme"], folders.Groups);
+    }
+
     [Fact]
     public void Finds_every_folder_of_a_repeated_project()
     {

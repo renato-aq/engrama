@@ -109,7 +109,7 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
 
                 newGroup = group is null || projects.Groups.Contains(group) ? null : new NewGroup(group, projects.Groups);
             }
-            else if (group is not null && !paths.Any(path => path.Value == $"{project.Path}/{NoteLayout.OverviewFile}"))
+            else if (group is not null && !paths.Any(project.HasOverviewAt))
             {
                 return GroupForExistingProject(project);
             }
@@ -124,9 +124,12 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
             }
         }
 
-        // A project that already has an overview gets its path here, so creating the note reports the conflict
-        // (ADR-012, rule 12). The new note is a link candidate too, so that it can link to itself.
-        var path = NoteLayout.PathFor(metadata, project);
+        // An overview that already exists gives its path here, so that the links, and the length of the body with
+        // them, are those of the note that the answer names. The new note is a link candidate too, so that it can
+        // link to itself.
+        var newPath = NoteLayout.PathFor(metadata, project);
+        var existingOverview = ExistingOverview(metadata.Type, newPath, paths);
+        var path = existingOverview ?? newPath;
         var self = new LinkCandidate(path, metadata.Title, metadata.Project);
         var catalog = new LinkCatalog([.. scanned.Select(LinkCandidate.Of), self]);
         var body = LinkRewriter.Rewrite(note.Body, metadata.Project, catalog);
@@ -137,8 +140,15 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
             return tooLong;
         }
 
+        // Not left to the write, which would create the file again, with the old name, if it was deleted meanwhile
+        // (ADR-014, rules 5 and 8).
+        if (existingOverview is not null)
+        {
+            return TitleTaken(existingOverview);
+        }
+
         var created = await notes.CreateAsync(
-            path, NoteMarkdown.Write(note with { Body = body.Body }), metadata.Title, cancellationToken);
+            newPath, NoteMarkdown.Write(note with { Body = body.Body }), metadata.Title, cancellationToken);
 
         if (!created.TryGetValue(out var stored, out var failure))
         {
@@ -156,6 +166,21 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
 
         return new SavedNote(
             stored.Path, stored.Revision, body.Links, waiting, relatedNotes.Notes, relatedNotes.Failure, newGroup, missingEntry);
+    }
+
+    // The overview that the folder of a new one already has, with either name, or null. The new name comes first when
+    // the folder has both (ADR-014, rule 8). The type is checked because the path of another note can look like an
+    // overview: the title "Overview" gives `notes/overview.md`.
+    private static NotePath? ExistingOverview(NoteType type, NotePath newPath, IReadOnlyList<NotePath> paths)
+    {
+        if (type is not (NoteType.Project or NoteType.Wiki) || newPath.Value == NoteLayout.WikiFile)
+        {
+            return null;
+        }
+
+        var folder = newPath.Value[..(newPath.Value.LastIndexOf('/') + 1)];
+        return paths.FirstOrDefault(path => path == newPath)
+            ?? paths.FirstOrDefault(path => path.Value == $"{folder}{NoteLayout.OverviewFile}");
     }
 
     // Null when `wiki.md` links to the page, or waits for it, which the result already reports (ADR-013, rule 13).

@@ -18,6 +18,8 @@ The forces at play:
 
 ## Decision
 
+The page of a subject is now `overview-<subject>.md`, and `overview.md` is still recognized, which changes rules 3, 5, 6, 7, 10, 13 and 16, the diagram and the consequences that name the file: see [ADR-014](014-overview-file-names.md).
+
 ### The layout
 
 1. **`wiki.md`, at the root of the base, is the wiki:** a summary, with links to everything else. There is one per base.

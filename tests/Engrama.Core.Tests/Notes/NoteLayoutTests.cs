@@ -16,7 +16,7 @@ public class NoteLayoutTests
     [InlineData("reference", "payments", "projects/payments/references/the-title.md")]
     [InlineData("note", null, "notes/the-title.md")]
     [InlineData("runbook", "payments", "projects/payments/runbooks/the-title.md")]
-    [InlineData("project", "the-title", "projects/the-title/overview.md")]
+    [InlineData("project", "the-title", "projects/the-title/overview-the-title.md")]
     [InlineData("plan", null, "plans/the-title/plan.md")]
     [InlineData("plan", "payments", "projects/payments/plans/the-title/plan.md")]
     public void Places_notes_by_type_and_project(string type, string? project, string expected)
@@ -56,6 +56,20 @@ public class NoteLayoutTests
         Assert.Equal(["learn-rag"], NoteLayout.PlansIn(notePaths, null).ToList());
         Assert.Equal(["migrate"], NoteLayout.PlansIn(notePaths, new ProjectFolder("payments", Group: null)).ToList());
         Assert.Empty(NoteLayout.PlansIn(notePaths, new ProjectFolder("engrama", Group: null)).ToList());
+    }
+
+    // ADR-014, rules 1, 5 and 6: two exact names, and no other.
+    [Theory]
+    [InlineData("overview-billing.md", true)]
+    [InlineData("overview.md", true)]
+    [InlineData("overview-other.md", false)]
+    [InlineData("overview-billing-old.md", false)]
+    [InlineData("overview-Billing.md", false)]
+    [InlineData("Overview.md", false)]
+    [InlineData("billing.md", false)]
+    public void Recognizes_the_overview_of_a_folder_by_its_exact_name(string file, bool expected)
+    {
+        Assert.Equal(expected, NoteLayout.IsOverview("billing", file));
     }
 
     [Theory]

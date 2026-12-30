@@ -19,6 +19,8 @@ The forces at play:
 
 The layout of the wiki changed later. It amends rules 2 to 6, 8 to 11, 13 and 14 and the consequences that follow from them: see [ADR-013](013-wiki-layout.md).
 
+The project overview in the diagram below is now `overview-<project>.md`: see [ADR-014](014-overview-file-names.md).
+
 ### The type and its paths
 
 1. **A new type, `wiki`.** A wiki page summarizes what is known about a subject and leads to the notes that hold the detail.

@@ -27,14 +27,14 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         as its own note of type spec, with plan set to the folder name of the plan and the same project. Start
         the title of each spec with a number, such as "001 Create the DbContext", so that the specs sort in
         order. Never put several specs in one note.
-        A wiki page is about one subject, its title, and goes to <category>/<subject>/overview.md. It has
-        exactly one of these tags, in Portuguese whatever the language of the note, which decides the folder:
+        A wiki page is about one subject, its title, and goes to <category>/<subject>/overview-<subject>.md.
+        It has exactly one of these tags, in Portuguese whatever the language of the note, which decides the folder:
         conceito (technical concepts, conceitos/), pessoa (people, pessoas/), empresa (companies, empresas/),
         ferramenta (tools, ferramentas/) or processo (processes, processos/). Its sections are Summary, What
         we know, Related notes and Open questions. Adding its entry to wiki.md is part of saving a new page.
         wiki.md is the main page of the wiki. To create it, only when the user asks, use the title "Wiki" and
         none of those tags. A project has no wiki page: wiki.md links to its overview by path, such as
-        [[projects/acme/billing/overview|Billing]].
+        [[projects/acme/billing/overview-billing|Billing]].
         About a person, a wiki page holds only the name and the context of that person in the user's life,
         such as "intern on the payments team": never contact details, documents or sensitive matters.
         """)]
@@ -90,7 +90,7 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         history. Call read_note first: the revision must be the one it returned, so that changes made in the
         meantime are not lost. Keep everything worth keeping from the current text. When the title or tags
         change, the result suggests related notes again. The category of a wiki page does not change: at
-        <category>/<subject>/overview.md, its only category tag is the one of its folder.
+        <category>/<subject>/overview-<subject>.md, its only category tag is the one of its folder.
         """)]
     public Task<CallToolResult> UpdateNoteAsync(
         UpdateNoteHandler handler,

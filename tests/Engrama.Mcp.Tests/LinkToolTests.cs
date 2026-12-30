@@ -32,7 +32,7 @@ public sealed class LinkToolTests : IAsyncLifetime
         Assert.Matches(
             "^Saved the note at `meetings/weekly-review.md`. Revision: `[0-9a-f]{16}`.\n\n"
             + @"Links stored by path, so the saved text differs from what you sent:\n"
-            + @"- \[\[Payments Gateway]] is stored as \[\[projects/payments-gateway/overview\|Payments Gateway]]\n\n"
+            + @"- \[\[Payments Gateway]] is stored as \[\[projects/payments-gateway/overview-payments-gateway\|Payments Gateway]]\n\n"
             + @"Unresolved links, kept as written. Create the missing note, or correct the title or path, then write this note again:\n"
             + @"- \[\[Card refunds]]\n\n"
             + @"Ambiguous links, kept as written because several notes have that title. Write each one by path instead, choosing one of:\n"

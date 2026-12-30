@@ -114,7 +114,7 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Contains("server instructions, which say when to use each type; note is the last resort", schema, StringComparison.Ordinal);
     }
 
-    // ADR-013, rules 3, 4 and 17.
+    // ADR-013, rules 3, 4 and 17, and ADR-014, rule 1.
     [Fact]
     public async Task The_tool_lists_the_wiki_type_and_says_where_its_pages_go()
     {
@@ -124,11 +124,11 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
 
         Assert.Contains("reference, note, wiki, project, plan, spec", properties.GetProperty("type").GetProperty("description").GetString(), StringComparison.Ordinal);
         Assert.Contains("Omit it for wiki pages", properties.GetProperty("project").GetProperty("description").GetString(), StringComparison.Ordinal);
-        Assert.Contains("<category>/<subject>/overview.md", description, StringComparison.Ordinal);
+        Assert.Contains("<category>/<subject>/overview-<subject>.md", description, StringComparison.Ordinal);
         Assert.DoesNotContain("wiki/projects", description, StringComparison.Ordinal);
     }
 
-    // ADR-013, rules 6, 12 and 16.
+    // ADR-013, rules 6, 12 and 16, and ADR-014, rule 1.
     [Fact]
     public async Task The_tool_explains_the_main_page_of_the_wiki_and_its_links_to_projects()
     {
@@ -137,7 +137,7 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Contains("only when the user asks, use the title \"Wiki\" and none of those tags", description, StringComparison.Ordinal);
         Assert.Contains("Adding its entry to wiki.md is part of saving", description, StringComparison.Ordinal);
         Assert.Contains("A project has no wiki page", description, StringComparison.Ordinal);
-        Assert.Matches(@"wiki\.md links to its overview by path, such as \[\[projects/[^|\]]+/overview\|[^\]]+\]\]", description);
+        Assert.Contains("wiki.md links to its overview by path, such as [[projects/acme/billing/overview-billing|Billing]]", description, StringComparison.Ordinal);
     }
 
     // ADR-011, rule 16. The base of these tests has no name, so the text starts with no introduction.
@@ -252,7 +252,7 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Contains("`references/oauth-2-0-authorization-code-flow.md`", Text(general), StringComparison.Ordinal);
         Assert.True(File.Exists(Path.Combine(_factory.NotesPath, "references/oauth-2-0-authorization-code-flow.md")));
         Assert.Equal(
-            "Add references/oauth-2-0-authorization-code-flow.md\nAdd projects/dirf/references/dirfapp-front-end-architecture.md\nAdd projects/dirf/overview.md\n",
+            "Add references/oauth-2-0-authorization-code-flow.md\nAdd projects/dirf/references/dirfapp-front-end-architecture.md\nAdd projects/dirf/overview-dirf.md\n",
             _factory.Git("log", "--format=%s"));
     }
 
@@ -336,10 +336,10 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         var sameGroup = Text(await SaveAsync(new() { ["title"] = "Payroll", ["type"] = "project", ["body"] = "x", ["group"] = "acme" }));
         var typo = Text(await SaveAsync(new() { ["title"] = "Website", ["type"] = "project", ["body"] = "x", ["group"] = "acmee" }));
 
-        Assert.True(File.Exists(Path.Combine(_factory.NotesPath, "projects/acme/billing/overview.md")));
+        Assert.True(File.Exists(Path.Combine(_factory.NotesPath, "projects/acme/billing/overview-billing.md")));
         Assert.Contains("The group `acme` is new", first, StringComparison.Ordinal);
         Assert.Contains("There were no groups before it.", first, StringComparison.Ordinal);
-        Assert.Contains("`projects/acme/payroll/overview.md`", sameGroup, StringComparison.Ordinal);
+        Assert.Contains("`projects/acme/payroll/overview-payroll.md`", sameGroup, StringComparison.Ordinal);
         Assert.DoesNotContain("is new", sameGroup, StringComparison.Ordinal);
         Assert.Contains("The group `acmee` is new", typo, StringComparison.Ordinal);
         Assert.Contains("already existed are: `acme`.", typo, StringComparison.Ordinal);
@@ -356,7 +356,7 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
 
         Assert.Contains("`wiki.md`", text, StringComparison.Ordinal);
         Assert.Contains("update_note", text, StringComparison.Ordinal);
-        Assert.Contains("\n- [[empresas/acme/overview|Acme]]", text, StringComparison.Ordinal);
+        Assert.Contains("\n- [[empresas/acme/overview-acme|Acme]]", text, StringComparison.Ordinal);
         Assert.DoesNotContain("do not create", text, StringComparison.Ordinal);
         Assert.Equal(main, File.ReadAllText(Path.Combine(_factory.NotesPath, "wiki.md")));
     }

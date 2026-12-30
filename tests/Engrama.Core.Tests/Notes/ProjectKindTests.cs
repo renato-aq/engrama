@@ -323,6 +323,41 @@ public class ProjectKindTests
         Assert.Equal(["projects/acme/billing/overview-copy.md", "projects/billing/overview.md"], await PathsOfKindAsync("goal"));
     }
 
+    // ADR-014, rule 9. The other note of type project sorts first, so it would decide if the name did not count.
+    [Theory]
+    [InlineData("projects/billing", "a-draft.md")]
+    [InlineData("projects/billing", "overview-archived.md")]
+    [InlineData("projects/billing", "archive/overview-billing.md")]
+    [InlineData("projects/acme/billing", "a-draft.md")]
+    public async Task The_kind_comes_from_the_overview_with_the_name_of_its_folder(string folder, string other)
+    {
+        _notes.Add($"{folder}/{other}", Overview("Billing draft", "billing", "software"));
+        _notes.Add($"{folder}/overview-billing.md", Overview("Billing", "billing", "goal"));
+
+        Assert.Equal([$"{folder}/{other}", $"{folder}/overview-billing.md"], await PathsOfKindAsync("goal"));
+    }
+
+    [Theory]
+    [InlineData("projects/billing")]
+    [InlineData("projects/acme/billing")]
+    public async Task The_overview_with_the_name_of_its_folder_decides_the_kind_before_overview_md(string folder)
+    {
+        _notes.Add($"{folder}/overview.md", Overview("Billing", "billing", "software"));
+        _notes.Add($"{folder}/overview-billing.md", Overview("Billing", "billing", "goal"));
+
+        Assert.Equal([$"{folder}/overview-billing.md", $"{folder}/overview.md"], await PathsOfKindAsync("goal"));
+    }
+
+    [Fact]
+    public async Task An_invalid_overview_with_the_name_of_its_folder_leaves_the_kind_to_overview_md()
+    {
+        _notes.Add("projects/billing/a-draft.md", Overview("Billing draft", "billing", "software"));
+        _notes.Add("projects/billing/overview-billing.md", "---\ntitle: Billing\ntype: project\n---\n\nNo valid front matter.\n");
+        _notes.Add("projects/billing/overview.md", Overview("Billing", "billing", "goal"));
+
+        Assert.Equal(["projects/billing/a-draft.md", "projects/billing/overview.md"], await PathsOfKindAsync("goal"));
+    }
+
     [Fact]
     public async Task An_unknown_kind_filter_is_refused()
     {
