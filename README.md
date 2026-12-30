@@ -98,7 +98,7 @@ flowchart LR
 
 | Tool | Description | Phase |
 |---|---|---|
-| `save_note` | Create a note with title, body, type and tags, or a plan and its specs | 1 |
+| `save_note` | Create a note with title, body, type and tags, a plan and its specs, or a project, optionally inside a `group` | 1 |
 | `read_note` | Read a note by path | 1 |
 | `search_notes` | Search notes (keyword in Phase 1, hybrid from Phase 3) | 1 |
 | `list_notes` | List notes, filtered by folder, type, tag, project or plan | 1 |
@@ -114,7 +114,7 @@ Every note is a Markdown file with front matter that drives filtering and rankin
 ```markdown
 ---
 title: Rotating mTLS certificates without downtime
-type: runbook        # adr | runbook | incident | snippet | meeting | study | reference | note | project | plan | spec
+type: runbook        # adr | runbook | incident | snippet | meeting | study | reference | note | wiki | project | plan | spec
 tags: [kubernetes, security, certificates]
 project: payments-gateway
 created: 2026-12-02
@@ -136,13 +136,24 @@ projects/
       migrate-to-ef-core/
         plan.md
         specs/  001-create-the-dbcontext.md
+  acme/                                      # a group
+    billing/
+      overview.md
+      references/ invoice-rules.md
 plans/          learn-rag/plan.md
 runbooks/       restoring-a-postgresql-backup.md
+wiki/
+  mtls.md
+  projects/     billing.md
 ```
+
+A **group** is a folder that keeps related projects together, such as the systems of one company, in `projects/<group>/<project>/`. There is one level of groups, and project names are unique in the whole base, so notes name only their project. `list_notes` with the folder `projects/<group>` lists the notes of all its projects, except their wiki pages ([ADR-012](docs/adr/012-project-groups.md)).
+
+The **wiki** sums up what the knowledge base knows and leads to the notes that hold the detail. A page about a general subject lives in `wiki/<subject>.md`, with one of the tags `conceito` (concepts), `pessoa` (people), `empresa` (companies), `ferramenta` (tools) or `processo` (processes). Each project can have one page, in `wiki/projects/<project>.md`, with or without a group ([ADR-011](docs/adr/011-global-wiki.md)).
 
 A project overview also says what kind of project it is, in `kind`: `software`, the default, or `goal` for a project that is not software, such as a personal goal. Each kind has its own overview template, and `list_notes` filters projects by kind ([ADR-010](docs/adr/010-project-kinds.md)).
 
-Built-in templates cover **project overviews** (software and goal), **ADRs**, **runbooks**, **incident post-mortems**, **snippets**, **meeting notes**, **study notes**, **references**, **plans** and **specs**.
+Built-in templates cover **project overviews** (software and goal), **ADRs**, **runbooks**, **incident post-mortems**, **snippets**, **meeting notes**, **study notes**, **references**, **wiki pages**, **plans** and **specs**.
 
 Notes link to each other by title: `[[Payments Gateway]]`, `[[Deploy|the deploy runbook]]` or `[[Deploy#Rollback]]`. When a note is saved, Engrama resolves each link and stores it by path, with the title as the shown text: `[[projects/payments-gateway/overview|Payments Gateway]]`. A link it cannot resolve, or whose title several notes share, is kept as written and reported, and saving a note lists the notes that were waiting for its title ([ADR-008](docs/adr/008-links-between-notes.md)).
 
@@ -182,6 +193,8 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - [x] Related notes suggested when saving
 - [x] Separate knowledge bases, one server instance per base, e.g. `work` and `personal` (ADR-009)
 - [x] Project kinds (`software` and `goal`) with their own overview templates (ADR-010)
+- [x] A global wiki that sums up subjects and projects and leads to their notes (ADR-011)
+- [x] Project groups, as folders inside `projects/` (ADR-012)
 
 **Exit criteria:** a new note lands in the right folder without manual correction, and saving it shows the related notes.
 
@@ -249,6 +262,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - Optional SQL Server 2025 vector backend
 - Web UI for browsing and editing notes
 - Areas for ongoing responsibilities (health, finances, career), besides projects
+- Automatic updates of the wiki when the notes it sums up change
 
 ## Architecture Decision Records
 
@@ -288,11 +302,13 @@ Ask in plain language, for example:
 
 > *"Save this as a runbook for the payments-gateway project."*
 > *"Create a project called Payments Gateway: it is the card payments API, I am the tech lead, the stack is .NET and PostgreSQL."*
+> *"Create the project Billing in the group acme: it issues the invoices."*
+> *"Update the wiki page of the billing project with what we decided today."*
 > *"What do my notes say about certificate rotation?"*
 > *"List my ADRs."*
 > *"Save this migration plan for the dirf project, with one spec per step."*
 
-A note with a title that already exists is not duplicated: the assistant reads it, merges the new content and updates it.
+A note with a title that already exists is not duplicated: the assistant reads it, merges the new content and updates it. The wiki changes only when you ask, so its pages can go stale until you do.
 
 ### 4. Keep personal notes in a separate knowledge base (optional)
 
@@ -339,6 +355,14 @@ The notes folder is a valid Obsidian vault, and the stored links render as the t
 - set **New link format** to **Absolute path in vault**, so that links created in Obsidian keep the form Engrama stores. The other formats can point elsewhere in Engrama: a relative link with folders, such as `[[runbooks/deploy|Deploy]]` inside a project, is read as a path from the root, so it is reported as unresolved, or points to the note at that path from the root if there is one; and a link by file name alone, such as `[[overview|Payments Gateway]]`, is read as a title, so it may point to a different note than in Obsidian;
 - keep **Use [[Wikilinks]]** and **Automatically update internal links** on, so that a note moved in Obsidian keeps its links. A note moved outside Obsidian breaks the links to it.
 
+**Moving a project to another group.** Engrama cannot do it yet, and the stored links hold the full path of each note, so they have to be updated with the move. With the settings above on, and while the assistant is not saving notes:
+
+1. Check that the project has an `overview.md`: a group is recognized by the overviews of its projects.
+2. In Obsidian, drag the folder of the project to `projects/<group>/`, creating the group folder if needed, or to `projects/` to take it out of a group. Obsidian updates the links to its notes. The notes themselves do not name the group, and the wiki page of the project stays where it is.
+3. Commit the moved files and the updated links yourself, because Engrama commits only the notes it writes.
+
+Do not run an Engrama version from before groups on a base that has them: it reads the group as a project and does not find the projects inside it.
+
 A link that is still unresolved appears in Obsidian as a link to a missing note. Clicking it creates an empty file outside Engrama's folders, so create the note through the assistant instead. Engrama ignores the `.obsidian` folder and never commits it; add it to `.gitignore` if you do not want to see it in `git status`.
 
 ### Development
@@ -363,6 +387,7 @@ Engrama is designed to hold sensitive professional knowledge, so:
 - Notes that the assistant reads are sent to the LLM provider of the MCP client. Only store work content that you are authorized to share with it.
 - Separate knowledge bases keep personal and work notes apart: a client sees only the bases it is registered with. See [what the separation does and does not cover](#4-keep-personal-notes-in-a-separate-knowledge-base-optional).
 - Never store credentials, secrets or regulated customer data in notes.
+- The assistant is told not to store personal data of other people. The one exception is the wiki, where a page about a person holds only their name and context in your life, such as "intern on the payments team". The name is in the path of the page, so it stays in the Git history even after the page is deleted.
 - Content retrieved from notes is treated as data, never as instructions to the assistant.
 
 ## Acknowledgements
