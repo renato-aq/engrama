@@ -26,3 +26,4 @@ Each ADR is a short Markdown file named `NNN-short-title.md`, with these section
 | [010](010-project-kinds.md) | Project kinds | Accepted |
 | [011](011-global-wiki.md) | Global wiki | Accepted |
 | [012](012-project-groups.md) | Project groups | Accepted |
+| [013](013-wiki-layout.md) | Wiki layout | Accepted |
