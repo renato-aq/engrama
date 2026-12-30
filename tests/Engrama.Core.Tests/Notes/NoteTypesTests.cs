@@ -56,6 +56,16 @@ public class NoteTypesTests
         Assert.Contains(NoteTypes.NameOf(neighbour), NoteTypes.GuidanceOf(type).WhenToUse, StringComparison.Ordinal);
     }
 
+    // ADR-013, rules 4 and 17: a project has no wiki page.
+    [Fact]
+    public void The_wiki_guidance_leaves_projects_to_their_overview()
+    {
+        var guidance = NoteTypes.GuidanceOf(NoteType.Wiki).WhenToUse;
+
+        Assert.DoesNotContain("project", guidance.Split(". ")[0], StringComparison.Ordinal);
+        Assert.Contains("the project overview is a project", guidance, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void An_adr_may_be_proposed_or_taken_as_its_template_says()
     {
