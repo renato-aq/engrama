@@ -67,6 +67,9 @@ public class NoteLayoutTests
     [InlineData("foo/bar/plans/migrate/plan.md", "plan", null, null)]
     [InlineData("projects/payments/plans/migrate/specs/plan.md", "plan", null, null)]
     [InlineData("projects/payments/plans/a/specs/plans/migrate/plan.md", "plan", null, null)]
+    [InlineData("projects/acme/billing/plans/migrate/plan.md", "plan", null, "migrate")]
+    [InlineData("projects/payments/notes/plans/migrate/plan.md", "plan", null, null)]
+    [InlineData("projects/acme/team/billing/plans/migrate/plan.md", "plan", null, null)]
     [InlineData("anywhere/001-a.md", "spec", "migrate", "migrate")]
     [InlineData("plans/migrate/notes.md", "note", null, null)]
     public void Finds_the_plan_of_a_note(string path, string type, string? plan, string? expected)
@@ -74,16 +77,5 @@ public class NoteLayoutTests
         var metadata = ResultAssert.Success(NoteMetadata.Create("Title", type, null, null, plan, new(2026, 12, 8)));
 
         Assert.Equal(expected, NoteLayout.PlanOf(ResultAssert.Success(NotePath.Parse(path)), metadata));
-    }
-
-    [Theory]
-    [InlineData("projects/payments/overview.md", "payments")]
-    [InlineData("projects/payments/runbooks/deploy.md", "payments")]
-    [InlineData("projects/payments/plans/migrate/specs/001-a.md", "payments")]
-    [InlineData("projects/readme.md", null)]
-    [InlineData("runbooks/deploy.md", null)]
-    public void Finds_the_project_of_a_path(string path, string? expected)
-    {
-        Assert.Equal(expected, NoteLayout.ProjectOf(ResultAssert.Success(NotePath.Parse(path))));
     }
 }

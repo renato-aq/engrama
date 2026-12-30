@@ -257,6 +257,72 @@ public class ProjectKindTests
         Assert.Equal(expected, list.Notes.Select(note => note.Path.Value));
     }
 
+    // ADR-012, rule 17: the overview may be inside a group.
+    [Fact]
+    public async Task Lists_the_notes_of_a_project_in_a_group_by_its_own_kind()
+    {
+        _notes.Add("projects/acme/billing/a-draft.md", Overview("Billing draft", "billing", "software"));
+        _notes.Add("projects/acme/billing/overview.md", Overview("Billing", "billing", "goal"));
+        _notes.Add("projects/acme/billing/notes/x.md", ProjectNote("billing"));
+        _notes.Add("projects/acme/website/overview.md", Overview("Website", "website", "software"));
+        _notes.Add("projects/acme/website/notes/y.md", ProjectNote("website"));
+
+        Assert.Equal(
+            ["projects/acme/billing/a-draft.md", "projects/acme/billing/notes/x.md", "projects/acme/billing/overview.md"],
+            await PathsOfKindAsync("goal"));
+    }
+
+    // The overview is outside the folder, and still decides the kind of the notes inside it.
+    [Fact]
+    public async Task The_folder_filter_does_not_hide_the_overview_that_decides_the_kind()
+    {
+        _notes.Add("projects/acme/billing/overview.md", OverviewWithoutProject("goal"));
+        _notes.Add("projects/acme/billing/notes/x.md", ProjectNote("billing"));
+
+        Assert.Equal(["projects/acme/billing/notes/x.md"], await PathsOfKindAsync("goal", "projects/acme/billing/notes"));
+    }
+
+    [Fact]
+    public async Task An_overview_without_a_project_field_in_a_group_belongs_to_the_project_and_not_to_the_group()
+    {
+        _notes.Add("projects/acme/billing/overview.md", OverviewWithoutProject("goal"));
+        _notes.Add("projects/acme/billing/notes/x.md", ProjectNote("billing"));
+        _notes.Add("notes/by-hand.md", ProjectNote("acme"));
+
+        Assert.Equal(["projects/acme/billing/notes/x.md", "projects/acme/billing/overview.md"], await PathsOfKindAsync("goal"));
+    }
+
+    [Fact]
+    public async Task An_overview_without_a_project_field_outside_the_projects_of_a_group_has_no_project()
+    {
+        _notes.Add("projects/acme/about.md", OverviewWithoutProject("goal"));
+        _notes.Add("projects/acme/billing/overview.md", Overview("Billing", "billing", "software"));
+
+        Assert.Empty(await PathsOfKindAsync("goal"));
+    }
+
+    [Theory]
+    [InlineData("goal", "software", "goal")]
+    [InlineData("software", "goal", "software")]
+    public async Task The_first_overview_in_path_order_decides_for_a_project_in_two_folders(string first, string second, string expected)
+    {
+        _notes.Add("projects/billing/overview.md", Overview("Billing", "billing", second));
+        _notes.Add("projects/acme/billing/overview.md", Overview("Billing", "billing", first));
+
+        Assert.Equal(["projects/acme/billing/overview.md", "projects/billing/overview.md"], await PathsOfKindAsync(expected));
+    }
+
+    // The valid overview.md of the second folder comes before any other overview, even one in the first folder.
+    [Fact]
+    public async Task An_invalid_overview_in_the_first_folder_leaves_the_kind_to_the_second()
+    {
+        _notes.Add("projects/acme/billing/overview.md", "---\ntitle: Billing\ntype: project\n---\n\nNo valid front matter.\n");
+        _notes.Add("projects/acme/billing/overview-copy.md", Overview("Billing copy", "billing", "software"));
+        _notes.Add("projects/billing/overview.md", Overview("Billing", "billing", "goal"));
+
+        Assert.Equal(["projects/acme/billing/overview-copy.md", "projects/billing/overview.md"], await PathsOfKindAsync("goal"));
+    }
+
     [Fact]
     public async Task An_unknown_kind_filter_is_refused()
     {
@@ -276,6 +342,10 @@ public class ProjectKindTests
         _notes.Add("notes/loose.md", "---\ntitle: Loose\ntype: note\ncreated: 2026-12-01\n---\n\nx\n");
     }
 
+    private async Task<IEnumerable<string>> PathsOfKindAsync(string kind, string? folder = null) =>
+        ResultAssert.Success(await new ListNotesHandler(_notes).HandleAsync(new(folder, null, null, null, null, null, kind), TestContext.Current.CancellationToken))
+            .Notes.Select(note => note.Path.Value);
+
     private SaveNoteHandler Save(NoteDefaults? defaults) => new(_notes, _time, new KeywordRelatedNotes(), defaults);
 
     private async Task UpdateAsync(string path, string content) => ResultAssert.Success(await TryUpdateAsync(path, content));
@@ -283,6 +353,12 @@ public class ProjectKindTests
     private Task<Result<SavedNote>> TryUpdateAsync(string path, string content) =>
         new UpdateNoteHandler(_notes, new KeywordRelatedNotes())
             .HandleAsync(new(path, content, _notes.Notes[path].Revision), TestContext.Current.CancellationToken);
+
+    private static string OverviewWithoutProject(string kind) =>
+        $"---\ntitle: By hand\ntype: project\nkind: {kind}\ncreated: 2026-12-01\n---\n\nBody\n";
+
+    private static string ProjectNote(string project) =>
+        $"---\ntitle: X\ntype: note\nproject: {project}\ncreated: 2026-12-01\n---\n\nx\n";
 
     private static string Overview(string title, string project, string? kind) =>
         $"---\ntitle: {title}\ntype: project\nproject: {project}\n{(kind is null ? "" : $"kind: {kind}\n")}created: 2026-12-01\n---\n\nBody\n";

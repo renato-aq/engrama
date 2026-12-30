@@ -75,8 +75,8 @@ public static class NoteLayout
     /// <summary>
     /// The plan that a note belongs to, or null. A spec names its plan in the front matter, which is
     /// authoritative (ADR-005). A plan has no such field, so it is the folder that holds it, only when the
-    /// note is at <c>plans/&lt;plan&gt;/plan.md</c> or <c>projects/&lt;project&gt;/plans/&lt;plan&gt;/plan.md</c>,
-    /// the same places where <see cref="PlansIn"/> finds plans.
+    /// note is at <c>plans/&lt;plan&gt;/plan.md</c>, <c>projects/&lt;project&gt;/plans/&lt;plan&gt;/plan.md</c> or
+    /// <c>projects/&lt;group&gt;/&lt;project&gt;/plans/&lt;plan&gt;/plan.md</c> (ADR-012, rule 16).
     /// </summary>
     public static string? PlanOf(NotePath path, NoteMetadata metadata) => metadata.Type switch
     {
@@ -85,20 +85,12 @@ public static class NoteLayout
         {
             [PlansFolder, var plan, PlanFile] => plan,
             [ProjectsFolder, _, PlansFolder, var plan, PlanFile] => plan,
+            // A project in a group never has a reserved name (ADR-012, rule 4).
+            [ProjectsFolder, _, var project, PlansFolder, var plan, PlanFile] when !ProjectFolders.IsReserved(project) => plan,
             _ => null,
         },
         _ => null,
     };
-
-    /// <summary>
-    /// The project whose folder holds the note, or null for general knowledge.
-    /// </summary>
-    public static string? ProjectOf(NotePath path)
-    {
-        var segments = path.Value.Split('/');
-
-        return segments.Length >= 3 && segments[0] == ProjectsFolder ? segments[1] : null;
-    }
 
     private static string PrefixOf(ProjectFolder? project) => project is null ? "" : $"{project.Path}/";
 

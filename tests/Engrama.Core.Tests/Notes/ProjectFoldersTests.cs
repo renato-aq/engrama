@@ -117,6 +117,7 @@ public class ProjectFoldersTests
     [InlineData("projects/unknown/notes/a.md", null, null)]
     [InlineData("projects/acme.md", null, null)]
     [InlineData("notes/acme/a.md", null, null)]
+    [InlineData("runbooks/deploy.md", null, null)]
     public void Finds_the_project_and_the_group_of_a_path(string path, string? project, string? group)
     {
         var folders = From(
