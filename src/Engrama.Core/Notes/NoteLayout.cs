@@ -31,15 +31,19 @@ public static class NoteLayout
     /// The path of a new note. The slug of the title must not be empty. A plan is a folder named after its
     /// title, and its specs go inside it (ADR-007).
     /// </summary>
-    public static NotePath PathFor(NoteMetadata metadata)
+    /// <param name="project">
+    /// The folder of the project that the metadata names, which may be inside a group (ADR-012, rule 8), or null
+    /// when it names none.
+    /// </param>
+    public static NotePath PathFor(NoteMetadata metadata, ProjectFolder? project)
     {
         var slug = Slug.From(metadata.Title);
         var path = metadata.Type switch
         {
-            NoteType.Project => $"{ProjectsFolder}/{metadata.Project}/{OverviewFile}",
-            NoteType.Plan => PlanPathFor(metadata.Project, slug),
-            NoteType.Spec => $"{PlanFolder(metadata.Project, metadata.Plan!)}{SpecsFolder}/{slug}{NotePath.Extension}",
-            _ => $"{ProjectFolder(metadata.Project)}{FolderOf(metadata.Type)}/{slug}{NotePath.Extension}",
+            NoteType.Project => $"{PrefixOf(project)}{OverviewFile}",
+            NoteType.Plan => PlanPathFor(project, slug),
+            NoteType.Spec => $"{PlanFolder(project, metadata.Plan!)}{SpecsFolder}/{slug}{NotePath.Extension}",
+            _ => $"{PrefixOf(project)}{FolderOf(metadata.Type)}/{slug}{NotePath.Extension}",
         };
 
         return NotePath.Parse(path).TryGetValue(out var value, out var failure)
@@ -51,15 +55,15 @@ public static class NoteLayout
     /// The path of the note of a plan, in a project or at the root when <paramref name="project"/> is null.
     /// The plan exists when this file exists.
     /// </summary>
-    public static string PlanPathFor(string? project, string plan) => $"{PlanFolder(project, plan)}{PlanFile}";
+    public static string PlanPathFor(ProjectFolder? project, string plan) => $"{PlanFolder(project, plan)}{PlanFile}";
 
     /// <summary>
     /// The plans of a project, or of the root when <paramref name="project"/> is null: the folders that hold
     /// a plan note.
     /// </summary>
-    public static IEnumerable<string> PlansIn(IEnumerable<NotePath> paths, string? project)
+    public static IEnumerable<string> PlansIn(IEnumerable<NotePath> paths, ProjectFolder? project)
     {
-        var prefix = $"{ProjectFolder(project)}{PlansFolder}/";
+        var prefix = $"{PrefixOf(project)}{PlansFolder}/";
 
         return paths
             .Where(path => path.Value.StartsWith(prefix, StringComparison.Ordinal))
@@ -96,9 +100,8 @@ public static class NoteLayout
         return segments.Length >= 3 && segments[0] == ProjectsFolder ? segments[1] : null;
     }
 
-    private static string ProjectFolder(string? project) =>
-        project is null ? "" : $"{ProjectsFolder}/{project}/";
+    private static string PrefixOf(ProjectFolder? project) => project is null ? "" : $"{project.Path}/";
 
-    private static string PlanFolder(string? project, string plan) =>
-        $"{ProjectFolder(project)}{PlansFolder}/{plan}/";
+    private static string PlanFolder(ProjectFolder? project, string plan) =>
+        $"{PrefixOf(project)}{PlansFolder}/{plan}/";
 }

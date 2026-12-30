@@ -35,8 +35,9 @@ public sealed record SavedNote(
 }
 
 /// <summary>
-/// Creates a note in the folder of its type and project, and commits it (ADR-005). A spec goes inside the
-/// folder of its plan (ADR-007). Links are stored by path (ADR-008). The repository is read once.
+/// Creates a note in the folder of its type and project, and commits it (ADR-005). The project may be inside a
+/// group, which the note does not name (ADR-012). A spec goes inside the folder of its plan (ADR-007). Links are
+/// stored by path (ADR-008). The repository is read once.
 /// </summary>
 /// <param name="defaults">What the base gives a new project without a kind; the standard defaults when absent.</param>
 public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IRelatedNotes related, NoteDefaults? defaults = null)
@@ -54,26 +55,40 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
         var scanned = await NoteScanner.ScanAsync(notes, cancellationToken);
         var paths = scanned.Select(scannedNote => scannedNote.Path).ToList();
 
-        if (metadata.Type != NoteType.Project && metadata.Project is not null)
+        ProjectFolder? project = null;
+        if (metadata.Project is { } name)
         {
-            var projects = paths.Select(NoteLayout.ProjectOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
-            if (!projects.Contains(metadata.Project!))
+            var projects = ProjectFolders.From(paths);
+            var folders = projects.FoldersOf(name);
+            if (folders.Count > 1)
             {
-                return ProjectNotFound(metadata.Project!, projects);
+                return ProjectInSeveralFolders(name, folders);
+            }
+
+            project = folders.Count == 1 ? folders[0] : null;
+            if (project is null)
+            {
+                if (metadata.Type != NoteType.Project)
+                {
+                    return ProjectNotFound(name, projects);
+                }
+
+                project = new ProjectFolder(name, Group: null);
             }
         }
 
         if (metadata.Type == NoteType.Spec)
         {
-            var plans = NoteLayout.PlansIn(paths, metadata.Project).ToHashSet(StringComparer.Ordinal);
+            var plans = NoteLayout.PlansIn(paths, project).ToHashSet(StringComparer.Ordinal);
             if (!plans.Contains(metadata.Plan!))
             {
-                return PlanNotFound(metadata.Plan!, metadata.Project, plans);
+                return PlanNotFound(metadata.Plan!, project, plans);
             }
         }
 
-        // The new note is a candidate too, so that it can link to itself.
-        var path = NoteLayout.PathFor(metadata);
+        // A project that already has an overview gets its path here, so creating the note reports the conflict
+        // (ADR-012, rule 12). The new note is a link candidate too, so that it can link to itself.
+        var path = NoteLayout.PathFor(metadata, project);
         var self = new LinkCandidate(path, metadata.Title, metadata.Project);
         var catalog = new LinkCatalog([.. scanned.Select(LinkCandidate.Of), self]);
         var body = LinkRewriter.Rewrite(note.Body, metadata.Project, catalog);
@@ -159,11 +174,12 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
         return problems.Count > 0 ? Failure.Invalid(problems) : new Note(value!, command.Body!);
     }
 
-    private static Failure ProjectNotFound(string project, HashSet<string> projects)
+    private static Failure ProjectNotFound(string project, ProjectFolders projects)
     {
-        var existing = projects.Count == 0
+        var names = projects.Projects.Select(folder => folder.Name).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+        var existing = projects.Projects.Count == 0
             ? "There are no projects yet."
-            : "The existing projects are: " + string.Join(", ", projects.Order(StringComparer.Ordinal).Select(name => $"`{name}`")) + ".";
+            : "The existing projects are: " + string.Join(", ", names.Select(name => $"`{name}`")) + ".";
 
         return new Failure(
             FailureKind.NotFound,
@@ -172,13 +188,22 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
             + "of the project.");
     }
 
-    private static Failure PlanNotFound(string plan, string? project, HashSet<string> plans)
+    // Only files moved or written by hand get here, so only the user can tell which folder is right.
+    private static Failure ProjectInSeveralFolders(string project, IReadOnlyList<ProjectFolder> folders) =>
+        new(
+            FailureKind.Conflict,
+            $"The project `{project}` is in more than one folder: "
+            + string.Join(", ", folders.Select(folder => $"`{folder.Path}`"))
+            + ". Nothing was saved, because a project has only one folder. Tell the user, who has to move the notes "
+            + "into one of these folders, or rename one of the projects, before you save again.");
+
+    private static Failure PlanNotFound(string plan, ProjectFolder? project, HashSet<string> plans)
     {
-        var scope = project is null ? "without a project" : $"of the project `{project}`";
-        var where = project is null ? "without a project" : $"in the project `{project}`";
+        var scope = project is null ? "without a project" : $"of the project `{project.Name}`";
+        var where = project is null ? "without a project" : $"in the project `{project.Name}`";
         var create = project is null
             ? "create the plan first by saving a note of type `plan` without `project`"
-            : $"create the plan first by saving a note of type `plan` with the project `{project}`";
+            : $"create the plan first by saving a note of type `plan` with the project `{project.Name}`";
         var next = plans.Count == 0
             ? $"There are no plans {scope} yet. To add specs, {create}."
             : $"The existing plans {scope} are: "

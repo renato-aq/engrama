@@ -249,6 +249,115 @@ public class SaveNoteHandlerTests
         ResultAssert.Invalid(await SaveAsync(new("Big", "note", new string('a', SaveNoteHandler.MaxBodyLength + 1), null, null)));
     }
 
+    [Fact]
+    public async Task Saves_a_note_in_the_folder_of_a_grouped_project_without_naming_the_group()
+    {
+        _notes.Add("projects/acme/billing/overview.md", "x");
+
+        var saved = ResultAssert.Success(await SaveAsync(new("Invoice rules", "reference", "## Summary\n", null, "billing")));
+
+        Assert.Equal("projects/acme/billing/references/invoice-rules.md", saved.Path.Value);
+        Assert.Equal(
+            "---\ntitle: Invoice rules\ntype: reference\nproject: billing\ncreated: 2026-12-08\n---\n\n## Summary\n",
+            _notes.Notes[saved.Path.Value].Content);
+    }
+
+    [Fact]
+    public async Task Saves_a_plan_and_its_spec_in_the_folder_of_a_grouped_project()
+    {
+        _notes.Add("projects/acme/billing/overview.md", "x");
+
+        var plan = ResultAssert.Success(await SaveAsync(new("Migrate to EF Core", "plan", "## Goal\n", null, "billing")));
+        var spec = ResultAssert.Success(await SaveAsync(new("001 Create the DbContext", "spec", "## Goal\n", null, "billing", "migrate-to-ef-core")));
+
+        Assert.Equal("projects/acme/billing/plans/migrate-to-ef-core/plan.md", plan.Path.Value);
+        Assert.Equal("projects/acme/billing/plans/migrate-to-ef-core/specs/001-create-the-dbcontext.md", spec.Path.Value);
+    }
+
+    [Fact]
+    public async Task Refuses_a_spec_whose_plan_is_not_in_the_grouped_project_and_cites_its_folder()
+    {
+        _notes.Add("projects/acme/billing/overview.md", "x");
+        _notes.Add("projects/acme/billing/plans/migrate-to-ef-core/plan.md", "x");
+        _notes.Add("projects/acme/website/overview.md", "x");
+        _notes.Add("projects/acme/website/plans/redesign/plan.md", "x");
+
+        var result = await SaveAsync(new("001 Colors", "spec", "x", null, "billing", "redesign"));
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Equal(FailureKind.NotFound, failure.Kind);
+        Assert.Contains("The existing plans of the project `billing` are: `migrate-to-ef-core`.", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("`projects/acme/billing/plans/<plan>/plan.md`", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(4, _notes.Notes.Count);
+    }
+
+    [Fact]
+    public async Task A_group_is_not_a_project_and_is_not_listed_as_one()
+    {
+        _notes.Add("projects/acme/billing/overview.md", "x");
+        _notes.Add("projects/engrama/overview.md", "x");
+
+        var result = await SaveAsync(new("Deploy", "runbook", "x", null, "acme"));
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Equal(FailureKind.NotFound, failure.Kind);
+        Assert.Contains(
+            "The project `acme` does not exist. The existing projects are: `billing`, `engrama`.", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(2, _notes.Notes.Count);
+    }
+
+    [Fact]
+    public async Task Lists_a_project_in_two_folders_only_once()
+    {
+        _notes.Add("projects/acme/billing/overview.md", "x");
+        _notes.Add("projects/billing/overview.md", "x");
+
+        var result = await SaveAsync(new("Deploy", "runbook", "x", null, "nope"));
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Contains("The existing projects are: `billing`.", failure.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Invoice rules", "reference", "billing", null)]
+    [InlineData("001 Create the DbContext", "spec", "billing", "migrate")]
+    [InlineData("Billing", "project", null, null)]
+    public async Task Refuses_to_save_in_a_project_that_is_in_two_folders(string title, string type, string? project, string? plan)
+    {
+        _notes.Add("projects/acme/billing/overview.md", "x");
+        _notes.Add("projects/billing/notes/ideas.md", "x");
+
+        var result = await SaveAsync(new(title, type, "x", null, project, plan));
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Equal(FailureKind.Conflict, failure.Kind);
+        Assert.Contains("`projects/acme/billing`, `projects/billing`", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(2, _notes.Notes.Count);
+    }
+
+    [Fact]
+    public async Task Refuses_to_create_a_project_that_already_exists_in_a_group()
+    {
+        _notes.Add("projects/acme/billing/overview.md", "old");
+
+        var result = await SaveAsync(new("Billing", "project", "new", null, null));
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Equal(FailureKind.Conflict, failure.Kind);
+        Assert.Contains("`projects/acme/billing/overview.md`", failure.Message, StringComparison.Ordinal);
+        Assert.Equal("old", Assert.Single(_notes.Notes).Value.Content);
+    }
+
+    [Fact]
+    public async Task A_project_folder_without_an_overview_can_receive_it()
+    {
+        _notes.Add("projects/legacy-app/notes/ideas.md", "x");
+
+        var saved = ResultAssert.Success(await SaveAsync(new("Legacy app", "project", "## Overview\n", null, null)));
+
+        Assert.Equal("projects/legacy-app/overview.md", saved.Path.Value);
+    }
+
     private Task<Engrama.Core.Result<SavedNote>> SaveAsync(SaveNoteCommand command) =>
         _handler.HandleAsync(command, TestContext.Current.CancellationToken);
 }

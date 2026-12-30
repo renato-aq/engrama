@@ -21,9 +21,10 @@ public class NoteLayoutTests
     [InlineData("plan", "payments", "projects/payments/plans/the-title/plan.md")]
     public void Places_notes_by_type_and_project(string type, string? project, string expected)
     {
+        var folder = project is null ? null : new ProjectFolder(project, Group: null);
         var metadata = ResultAssert.Success(NoteMetadata.Create("The Title", type, null, project, null, new(2026, 12, 8)));
 
-        Assert.Equal(expected, NoteLayout.PathFor(metadata).Value);
+        Assert.Equal(expected, NoteLayout.PathFor(metadata, folder).Value);
     }
 
     [Theory]
@@ -31,9 +32,10 @@ public class NoteLayoutTests
     [InlineData("payments", "projects/payments/plans/migrate/specs/the-title.md")]
     public void Places_specs_in_the_folder_of_their_plan(string? project, string expected)
     {
+        var folder = project is null ? null : new ProjectFolder(project, Group: null);
         var metadata = ResultAssert.Success(NoteMetadata.Create("The Title", "spec", null, project, "migrate", new(2026, 12, 8)));
 
-        Assert.Equal(expected, NoteLayout.PathFor(metadata).Value);
+        Assert.Equal(expected, NoteLayout.PathFor(metadata, folder).Value);
     }
 
     [Fact]
@@ -52,8 +54,8 @@ public class NoteLayoutTests
         var notePaths = paths.Select(path => ResultAssert.Success(NotePath.Parse(path))).ToList();
 
         Assert.Equal(["learn-rag"], NoteLayout.PlansIn(notePaths, null).ToList());
-        Assert.Equal(["migrate"], NoteLayout.PlansIn(notePaths, "payments").ToList());
-        Assert.Empty(NoteLayout.PlansIn(notePaths, "engrama").ToList());
+        Assert.Equal(["migrate"], NoteLayout.PlansIn(notePaths, new ProjectFolder("payments", Group: null)).ToList());
+        Assert.Empty(NoteLayout.PlansIn(notePaths, new ProjectFolder("engrama", Group: null)).ToList());
     }
 
     [Theory]
