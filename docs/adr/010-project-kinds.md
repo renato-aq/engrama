@@ -51,6 +51,8 @@ The forces at play:
     - **Several overviews:** `projects/<project>/overview.md`, the one Engrama writes, decides the kind when it is a valid overview; otherwise the first overview in path order does. The other overviews are notes of that project and are listed with it.
     - **No readable overview:** a project whose overview is missing or has invalid front matter has no kind, and its notes match neither kind. Guessing `software` would be worse than leaving them out.
 
+    Project groups, added later, change where the overview of a project may be: see [ADR-012](012-project-groups.md).
+
 ### What stays possible
 
 13. **Areas** can be added later as their own type and folder, such as `areas/<area>/overview.md`, because an area has no end and is not a project. They are not a kind of project, so this decision does not stand in their way.
