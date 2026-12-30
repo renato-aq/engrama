@@ -69,7 +69,7 @@ public sealed class ListNotesToolTests : IAsyncLifetime
 
         Assert.Contains("\"plan\"", schema, StringComparison.Ordinal);
         Assert.Contains("Only the plan with this folder name and its specs", schema, StringComparison.Ordinal);
-        Assert.Contains("study, reference, note, project, plan or spec", schema, StringComparison.Ordinal);
+        Assert.Contains("study, reference, note, wiki, project, plan or spec", schema, StringComparison.Ordinal);
     }
 
     // ADR-010, rule 12.

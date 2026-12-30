@@ -19,6 +19,8 @@ public class NoteLayoutTests
     [InlineData("project", "the-title", "projects/the-title/overview.md")]
     [InlineData("plan", null, "plans/the-title/plan.md")]
     [InlineData("plan", "payments", "projects/payments/plans/the-title/plan.md")]
+    [InlineData("wiki", null, "wiki/the-title.md")]
+    [InlineData("wiki", "payments", "wiki/projects/payments.md")]
     public void Places_notes_by_type_and_project(string type, string? project, string expected)
     {
         var folder = project is null ? null : new ProjectFolder(project, Group: null);

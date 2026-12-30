@@ -52,8 +52,9 @@ public sealed record SavedNote(
 
 /// <summary>
 /// Creates a note in the folder of its type and project, and commits it (ADR-005). The project may be inside a
-/// group, which the note does not name (ADR-012). A spec goes inside the folder of its plan (ADR-007). Links are
-/// stored by path (ADR-008). The repository is read once.
+/// group, which the note does not name (ADR-012). A spec goes inside the folder of its plan (ADR-007), and
+/// a wiki page goes to the wiki, one per project (ADR-011). Links are stored by path (ADR-008). The repository is
+/// read once.
 /// </summary>
 /// <param name="defaults">What the base gives a new project without a kind; the standard defaults when absent.</param>
 public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IRelatedNotes related, NoteDefaults? defaults = null)
@@ -133,7 +134,12 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
 
         if (!created.TryGetValue(out var stored, out var failure))
         {
-            return failure.Kind == FailureKind.Conflict ? TitleTaken(path) : failure;
+            if (failure.Kind != FailureKind.Conflict)
+            {
+                return failure;
+            }
+
+            return metadata is { Type: NoteType.Wiki, Project: { } owner } ? WikiPageTaken(owner, path) : TitleTaken(path);
         }
 
         var relatedNotes = await RelatedNotesFinder.FindAsync(related, stored.Path, metadata, body.Body, scanned, cancellationToken);
@@ -319,6 +325,14 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
             $"The plan `{plan}` does not exist {where}. {next} The folder name of a plan is in the path returned "
             + $"when it was saved, such as `{NoteLayout.PlanPathFor(project, "<plan>")}`.");
     }
+
+    // Another title would lead to the same path, so the message does not suggest one (ADR-011, rule 5).
+    private static Failure WikiPageTaken(string project, NotePath path) =>
+        new(
+            FailureKind.Conflict,
+            $"The project `{project}` already has a wiki page, at `{path}`. Nothing was saved, because a project has only "
+            + "one. Read it with `read_note`, merge the new content into it and save the complete text with "
+            + "`update_note` and the revision you read.");
 
     private static Failure TitleTaken(NotePath path) =>
         new(

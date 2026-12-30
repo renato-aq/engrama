@@ -320,6 +320,7 @@ public class SaveNoteHandlerTests
 
     [Theory]
     [InlineData("Invoice rules", "reference", "billing", null)]
+    [InlineData("Billing wiki", "wiki", "billing", null)]
     [InlineData("001 Create the DbContext", "spec", "billing", "migrate")]
     [InlineData("Billing", "project", null, null)]
     public async Task Refuses_to_save_in_a_project_that_is_in_two_folders(string title, string type, string? project, string? plan)
@@ -459,6 +460,78 @@ public class SaveNoteHandlerTests
 
         Assert.Equal("projects/studies/geometry/overview.md", saved.Path.Value);
         Assert.Null(saved.NewGroup);
+    }
+
+    [Fact]
+    public async Task Saves_a_wiki_page_about_a_general_subject_in_the_wiki()
+    {
+        var saved = ResultAssert.Success(await SaveAsync(new("JWT", "wiki", "## Summary\n", null, null)));
+
+        Assert.Equal("wiki/jwt.md", saved.Path.Value);
+    }
+
+    // ADR-011, rule 3: neither the title nor the group is in the path.
+    [Theory]
+    [InlineData("projects/billing/overview.md")]
+    [InlineData("projects/acme/billing/overview.md")]
+    public async Task Saves_the_wiki_page_of_a_project_under_the_name_of_the_project(string overview)
+    {
+        _notes.Add(overview, "x");
+
+        var saved = ResultAssert.Success(await SaveAsync(new("Wiki of the invoices", "wiki", "## Summary\n", null, "billing")));
+
+        Assert.Equal("wiki/projects/billing.md", saved.Path.Value);
+        Assert.Contains("project: billing\n", _notes.Notes[saved.Path.Value].Content, StringComparison.Ordinal);
+    }
+
+    // ADR-011, rule 5: another title would lead to the same path, so the message must not suggest one.
+    [Fact]
+    public async Task Refuses_a_second_wiki_page_of_a_project_whatever_its_title()
+    {
+        _notes.Add("projects/acme/billing/overview.md", "x");
+        _notes.Add("wiki/projects/billing.md", "old");
+
+        var result = await SaveAsync(new("Everything about invoices", "wiki", "new", null, "billing"));
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Equal(FailureKind.Conflict, failure.Kind);
+        Assert.Contains("`wiki/projects/billing.md`", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("`read_note`", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("`update_note`", failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("title", failure.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal("old", _notes.Notes["wiki/projects/billing.md"].Content);
+        Assert.Equal(2, _notes.Notes.Count);
+    }
+
+    [Fact]
+    public async Task A_taken_title_of_a_general_wiki_page_still_suggests_a_more_specific_one()
+    {
+        _notes.Add("wiki/jwt.md", "old");
+
+        var result = await SaveAsync(new("JWT", "wiki", "new", null, null));
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Equal(FailureKind.Conflict, failure.Kind);
+        Assert.Contains("`wiki/jwt.md`", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("more specific title", failure.Message, StringComparison.Ordinal);
+        Assert.Equal("old", _notes.Notes["wiki/jwt.md"].Content);
+    }
+
+    // ADR-011, rule 4: the wiki page written by hand does not make `website` a project.
+    [Fact]
+    public async Task Refuses_a_wiki_page_of_an_unknown_project_and_lists_the_existing_ones()
+    {
+        _notes.Add("projects/acme/billing/overview.md", "x");
+        _notes.Add("projects/engrama/overview.md", "x");
+        _notes.Add("wiki/projects/website.md", "x");
+
+        var result = await SaveAsync(new("Website wiki", "wiki", "x", null, "website"));
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Equal(FailureKind.NotFound, failure.Kind);
+        Assert.Contains(
+            "The project `website` does not exist. The existing projects are: `billing`, `engrama`.", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(3, _notes.Notes.Count);
     }
 
     private Task<Engrama.Core.Result<SavedNote>> SaveAsync(SaveNoteCommand command) =>

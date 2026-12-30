@@ -10,6 +10,7 @@ public static class NoteLayout
     public const string PlansFolder = "plans";
     public const string PlanFile = "plan.md";
     public const string SpecsFolder = "specs";
+    public const string WikiFolder = "wiki";
 
     public static string FolderOf(NoteType type) => type switch
     {
@@ -21,6 +22,7 @@ public static class NoteLayout
         NoteType.Study => "studies",
         NoteType.Reference => "references",
         NoteType.Note => "notes",
+        NoteType.Wiki => WikiFolder,
         NoteType.Project => ProjectsFolder,
         NoteType.Plan => PlansFolder,
         NoteType.Spec => SpecsFolder,
@@ -29,7 +31,8 @@ public static class NoteLayout
 
     /// <summary>
     /// The path of a new note. The slug of the title must not be empty. A plan is a folder named after its
-    /// title, and its specs go inside it (ADR-007).
+    /// title, and its specs go inside it (ADR-007). The wiki page of a project is named after the project and stays
+    /// outside its folder (ADR-011, rule 3).
     /// </summary>
     /// <param name="project">
     /// The folder of the project that the metadata names, which may be inside a group (ADR-012, rule 8), or null
@@ -43,6 +46,9 @@ public static class NoteLayout
             NoteType.Project => $"{PrefixOf(project)}{OverviewFile}",
             NoteType.Plan => PlanPathFor(project, slug),
             NoteType.Spec => $"{PlanFolder(project, metadata.Plan!)}{SpecsFolder}/{slug}{NotePath.Extension}",
+            NoteType.Wiki => metadata.Project is { } name
+                ? $"{WikiFolder}/{ProjectsFolder}/{name}{NotePath.Extension}"
+                : $"{WikiFolder}/{slug}{NotePath.Extension}",
             _ => $"{PrefixOf(project)}{FolderOf(metadata.Type)}/{slug}{NotePath.Extension}",
         };
 

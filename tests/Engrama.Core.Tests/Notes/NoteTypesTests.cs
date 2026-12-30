@@ -48,6 +48,9 @@ public class NoteTypesTests
     [InlineData(NoteType.Runbook, NoteType.Reference)]
     [InlineData(NoteType.Reference, NoteType.Project)]
     [InlineData(NoteType.Project, NoteType.Reference)]
+    [InlineData(NoteType.Wiki, NoteType.Reference)]
+    [InlineData(NoteType.Wiki, NoteType.Study)]
+    [InlineData(NoteType.Wiki, NoteType.Project)]
     public void The_guidance_tells_neighbours_apart(NoteType type, NoteType neighbour)
     {
         Assert.Contains(NoteTypes.NameOf(neighbour), NoteTypes.GuidanceOf(type).WhenToUse, StringComparison.Ordinal);
@@ -84,6 +87,15 @@ public class NoteTypesTests
 
         Assert.Equal(names.IndexOf("study") + 1, names.IndexOf("reference"));
         Assert.Equal(names.IndexOf("reference") + 1, names.IndexOf("note"));
+    }
+
+    // ADR-011, rule 15: the order of the types is the order of their lines in the instructions.
+    [Fact]
+    public void The_wiki_comes_between_note_and_project()
+    {
+        var names = NoteTypes.Names.ToList();
+
+        Assert.Equal(["note", "wiki", "project"], names.Skip(names.IndexOf("note")).Take(3));
     }
 
     [Fact]

@@ -5,11 +5,8 @@ namespace Engrama.Core.Notes;
 /// </summary>
 public sealed class ProjectFolders
 {
-    // Reserved even while no note type uses it (ADR-012, rule 6).
-    private const string WikiFolder = "wiki";
-
     private static readonly HashSet<string> _reservedNames =
-        [.. Enum.GetValues<NoteType>().Select(NoteLayout.FolderOf), WikiFolder];
+        [.. Enum.GetValues<NoteType>().Select(NoteLayout.FolderOf)];
 
     private readonly HashSet<string> _groups;
 

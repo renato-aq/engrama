@@ -37,6 +37,12 @@ public class NoteTemplatesTests
     }
 
     [Fact]
+    public void Wiki_pages_have_their_own_sections()
+    {
+        Assert.Equal(["Summary", "What we know", "Related notes", "Open questions"], NoteTemplates.SectionsOf(NoteType.Wiki));
+    }
+
+    [Fact]
     public void Plans_and_specs_have_their_own_sections()
     {
         Assert.Equal(["Goal", "Context", "Steps", "Risks", "Specs"], NoteTemplates.SectionsOf(NoteType.Plan));

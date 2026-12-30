@@ -112,6 +112,22 @@ public class ListNotesHandlerTests
         Assert.Equal(expected, list.Notes.Select(note => note.Path.Value));
     }
 
+    // ADR-011: the wiki page of a project is outside its folder, so only this filter lists it with the project.
+    [Fact]
+    public async Task The_project_filter_returns_the_wiki_page_of_the_project()
+    {
+        _notes.Add("projects/acme/billing/overview.md", Note("Billing", "project", "[]", "billing"));
+        _notes.Add("wiki/projects/billing.md", Note("Billing wiki", "wiki", "[]", "billing"));
+        _notes.Add("wiki/projects/payments.md", Note("Payments wiki", "wiki", "[]", "payments"));
+        _notes.Add("wiki/jwt.md", Note("JWT", "wiki", "[]", null));
+
+        var list = ResultAssert.Success(await ListAsync(new(null, null, null, "billing", null)));
+
+        Assert.Equal(
+            ["projects/acme/billing/overview.md", "wiki/projects/billing.md"],
+            list.Notes.Select(note => note.Path.Value));
+    }
+
     [Fact]
     public async Task Limits_the_notes_returned_but_counts_them_all()
     {

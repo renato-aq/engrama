@@ -111,6 +111,19 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Contains("server instructions, which say when to use each type; note is the last resort", schema, StringComparison.Ordinal);
     }
 
+    // ADR-011, rule 3: the description must not say that every note of a project is in its folder.
+    [Fact]
+    public async Task The_tool_lists_the_wiki_type_and_says_where_its_pages_go()
+    {
+        var tools = await _client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var tool = Assert.Single(tools, tool => tool.Name == "save_note");
+
+        var type = tool.JsonSchema.GetProperty("properties").GetProperty("type").GetProperty("description").GetString();
+
+        Assert.Contains("reference, note, wiki, project, plan, spec", type, StringComparison.Ordinal);
+        Assert.Contains("wiki/projects/<project>.md", tool.Description, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task Saves_a_plan_and_its_specs()
     {

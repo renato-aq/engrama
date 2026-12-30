@@ -19,8 +19,10 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
     [Description(
         """
         Creates a note in the user's knowledge base and commits it to Git. The note goes to the folder of its
-        type, inside the folder of its project when it has one. Fails without saving when a note with the same
-        title already exists: then read it, merge, and call update_note.
+        type, inside the folder of its project when it has one. The exception is a note of type wiki: with
+        project, it is the only wiki page of that project, at wiki/projects/<project>.md whatever its title;
+        without project, it goes to the wiki folder. Fails without saving when a note with the same title, or
+        the wiki page of the project, already exists: then read it, merge, and call update_note.
         The result also suggests related notes that may be worth linking.
         For a plan of work made of several specs, save the plan first as a note of type plan, then each spec
         as its own note of type spec, with plan set to the folder name of the plan and the same project. Start
@@ -31,7 +33,7 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         SaveNoteHandler handler,
         [Description("A short, specific title. It names the file, so recurring notes need the date in it.")]
         string title,
-        [Description("One of: adr, runbook, incident, snippet, meeting, study, reference, note, project, plan, spec. Choose it with the server instructions, which say when to use each type; note is the last resort, only when no other type fits. A project note creates a project named after its title, of the kind given by kind. A plan note creates a plan named after its title, and a spec note belongs to a plan.")]
+        [Description("One of: adr, runbook, incident, snippet, meeting, study, reference, note, wiki, project, plan, spec. Choose it with the server instructions, which say when to use each type; note is the last resort, only when no other type fits. A project note creates a project named after its title, of the kind given by kind. A plan note creates a plan named after its title, and a spec note belongs to a plan.")]
         string type,
         [Description("The content in Markdown, without front matter or a top-level title. Follow the suggested sections of the type. Link the notes it mentions with [[Note title]]: Engrama stores each link by path, as [[path|Note title]].")]
         string body,
@@ -106,7 +108,7 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         ListNotesHandler handler,
         [Description("Only notes inside this folder, such as runbooks or projects/payments-gateway. For a group of projects, projects/<group> lists the notes of all its projects.")]
         string? folder = null,
-        [Description("Only notes of this type: adr, runbook, incident, snippet, meeting, study, reference, note, project, plan or spec.")]
+        [Description("Only notes of this type: adr, runbook, incident, snippet, meeting, study, reference, note, wiki, project, plan or spec.")]
         string? type = null,
         [Description("Only notes with this tag.")]
         string? tag = null,
@@ -137,7 +139,7 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         SearchNotesHandler handler,
         [Description("Words to look for, such as \"certificate rotation kubernetes\".")]
         string query,
-        [Description("Only notes of this type: adr, runbook, incident, snippet, meeting, study, reference, note, project, plan or spec.")]
+        [Description("Only notes of this type: adr, runbook, incident, snippet, meeting, study, reference, note, wiki, project, plan or spec.")]
         string? type = null,
         [Description("Only notes with this tag.")]
         string? tag = null,
