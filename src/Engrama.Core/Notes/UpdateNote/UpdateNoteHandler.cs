@@ -38,6 +38,11 @@ public sealed class UpdateNoteHandler(INoteRepository notes, IRelatedNotes relat
             problems.Add($"The body has {note.Body.Length} characters. The maximum is {SaveNoteHandler.MaxBodyLength}. Split it into several notes.");
         }
 
+        if (path is not null && note is not null && ProblemOfWikiCategory(path, note.Metadata) is { } wrongCategory)
+        {
+            problems.Add(wrongCategory);
+        }
+
         if (problems.Count > 0)
         {
             return Failure.Invalid(problems);
@@ -118,6 +123,33 @@ public sealed class UpdateNoteHandler(INoteRepository notes, IRelatedNotes relat
 
     private static HashSet<string> QueryWords(NoteMetadata metadata) =>
         [.. Keywords.Terms($"{metadata.Title} {string.Join(' ', metadata.Tags)}")];
+
+    // Only the new text counts, so a page written by hand with the wrong tag, or with invalid front matter, can
+    // be corrected (ADR-013, rule 10). Wiki pages elsewhere have no category to keep (rule 11).
+    private static string? ProblemOfWikiCategory(NotePath path, NoteMetadata metadata)
+    {
+        if (metadata.Type != NoteType.Wiki || WikiCategories.OfPage(path) is not { } expected)
+        {
+            return null;
+        }
+
+        var found = WikiCategories.In(metadata.Tags);
+        if (found is [var only] && only == expected)
+        {
+            return null;
+        }
+
+        var others = string.Join(", ", found.Where(category => category != expected).Select(category => $"`{category.Tag}`"));
+        var fix = (others.Length > 0, found.Contains(expected)) switch
+        {
+            (false, _) => $"add `{expected.Tag}`",
+            (true, true) => $"keep `{expected.Tag}` and remove {others}",
+            (true, false) => $"use `{expected.Tag}` instead of {others}",
+        };
+
+        return $"`tags` must have `{expected.Tag}` as the only wiki category: {fix}. The folder of the page, "
+            + $"`{expected.Folder}/`, decides its category, and Engrama does not move notes.";
+    }
 
     // The path follows from the type, the project and the plan, and moving notes is not supported yet.
     private static void CheckUnchanged(NoteMetadata previous, NoteMetadata next, List<string> problems)

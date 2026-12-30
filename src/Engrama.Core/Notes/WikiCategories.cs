@@ -25,4 +25,13 @@ public static class WikiCategories
     /// </summary>
     public static IReadOnlyList<WikiCategory> In(IEnumerable<string> tags) =>
         [.. All.Where(category => tags.Contains(category.Tag, StringComparer.Ordinal))];
+
+    /// <summary>
+    /// The category whose folder holds the page at <paramref name="path"/>, or null when the path is not
+    /// <c>&lt;category&gt;/&lt;subject&gt;/overview.md</c>.
+    /// </summary>
+    public static WikiCategory? OfPage(NotePath path) =>
+        path.Value.Split('/') is [var folder, _, NoteLayout.OverviewFile]
+            ? All.FirstOrDefault(category => category.Folder == folder)
+            : null;
 }
