@@ -154,10 +154,14 @@ internal static class McpServerSetup
             instructions.Append("Omit `kind` for a software project.");
         }
 
+        // Claude Code shows only the first 4,096 characters, and the line of reference must fit (ADR-011, rules 14
+        // and 16), so the detail about the wiki is in the description of save_note.
         instructions.Append('\n').Append(
             """
+            - A group is a folder of projects. Notes name the project, not the group.
+            - The wiki sums up and leads to the notes. Change it only when the user asks.
             - Write the note in the language the user is using. Section names may be translated.
-            - Never store credentials, secrets or personal data of other people.
+            - Never store credentials, secrets or personal data of other people. Exception: in the wiki, only a person's name and context in the user's life.
 
             Types: when to use each, an example title and the suggested sections.
 

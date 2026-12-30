@@ -28,6 +28,12 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         as its own note of type spec, with plan set to the folder name of the plan and the same project. Start
         the title of each spec with a number, such as "001 Create the DbContext", so that the specs sort in
         order. Never put several specs in one note.
+        A wiki page about a general subject has exactly one of these tags, written exactly like this whatever
+        the language of the note: conceito (technical concepts), pessoa (people), empresa (companies),
+        ferramenta (tools) or processo (processes). Give the wiki page of a project a title different from the
+        title of its overview, such as "Payments Gateway wiki", so that a link by title is not ambiguous.
+        About a person, a wiki page holds only the name and the context of that person in the user's life,
+        such as "intern on the payments team": never contact details, documents or sensitive matters.
         """)]
     public Task<CallToolResult> SaveNoteAsync(
         SaveNoteHandler handler,
