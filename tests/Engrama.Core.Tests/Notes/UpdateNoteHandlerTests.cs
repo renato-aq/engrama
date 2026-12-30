@@ -1,4 +1,5 @@
 using Engrama.Core.Notes.Related;
+using Engrama.Core.Notes.SaveNote;
 using Engrama.Core.Notes.UpdateNote;
 using Engrama.Core.Tests.Fakes;
 using Xunit;
@@ -8,6 +9,7 @@ namespace Engrama.Core.Tests.Notes;
 public class UpdateNoteHandlerTests
 {
     private const string Path = "projects/payments/runbooks/deploy.md";
+    private const string CompanyPath = "empresas/acme/overview.md";
     private const string Original =
         "---\ntitle: Deploy\ntype: runbook\nproject: payments\ncreated: 2026-12-01\naliases: [ship]\n---\n\nv1\n";
 
@@ -142,6 +144,70 @@ public class UpdateNoteHandlerTests
         Assert.Equal(FailureKind.NotFound, failure.Kind);
         Assert.Contains("`save_note`", failure.Message, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("empresas/acme/overview.md", "empresa", "pessoa", "use `empresa` instead of `pessoa`")]
+    [InlineData("empresas/acme/overview.md", "empresa", "banking", "add `empresa`")]
+    [InlineData("empresas/acme/overview.md", "empresa", "empresa, pessoa", "keep `empresa` and remove `pessoa`")]
+    [InlineData("conceitos/mtls/overview.md", "conceito", "ferramenta", "use `conceito` instead of `ferramenta`")]
+    public async Task A_wiki_page_cannot_leave_the_category_of_its_folder(string path, string category, string newTags, string fix)
+    {
+        var original = Page($"type: wiki\ntags: [{category}]");
+        _notes.Add(path, original);
+
+        var message = ResultAssert.Invalid(await UpdateAsync(path, Page($"type: wiki\ntags: [{newTags}]"), _notes.Notes[path].Revision));
+
+        Assert.Contains(fix, message, StringComparison.Ordinal);
+        Assert.Contains("does not move notes", message, StringComparison.Ordinal);
+        Assert.Equal(original, _notes.Notes[path].Content);
+    }
+
+    [Fact]
+    public async Task Reports_the_wrong_category_with_the_other_problems_of_the_text()
+    {
+        _notes.Add(CompanyPath, Page("type: wiki\ntags: [empresa]"));
+        var content = Page("type: wiki\ntags: [pessoa]") + new string('a', SaveNoteHandler.MaxBodyLength);
+
+        var message = ResultAssert.Invalid(await UpdateAsync(CompanyPath, content, _notes.Notes[CompanyPath].Revision));
+
+        Assert.Contains("`empresa`", message, StringComparison.Ordinal);
+        Assert.Contains("The maximum is", message, StringComparison.Ordinal);
+    }
+
+    // The first case is an ordinary edit. The others are pages written by hand, which must not get stuck.
+    [Theory]
+    [InlineData("---\ntitle: Old name\ntype: wiki\ncreated: 2026-12-01\ntags: [empresa, supplier]\n---\n\nv1\n")]
+    [InlineData("---\ntitle: Acme\ntype: wiki\ncreated: 2026-12-01\ntags: [pessoa]\n---\n\nv1\n")]
+    [InlineData("---\ntitle: Acme\ntype: unknown\n---\n\nv1\n")]
+    public async Task A_wiki_page_can_be_updated_to_the_category_of_its_folder(string original)
+    {
+        _notes.Add(CompanyPath, original);
+        var content = Page("type: wiki\ntags: [banking, empresa]");
+
+        ResultAssert.Success(await UpdateAsync(CompanyPath, content, _notes.Notes[CompanyPath].Revision));
+
+        Assert.Equal(content, _notes.Notes[CompanyPath].Content);
+    }
+
+    [Theory]
+    [InlineData("wiki.md", "type: wiki")]
+    [InlineData("wiki/mtls.md", "type: wiki\ntags: [conceito, ferramenta]")]
+    [InlineData("wiki/projects/billing.md", "type: wiki\nproject: billing")]
+    [InlineData("empresas/acme.md", "type: wiki")]
+    [InlineData("empresas/acme/history.md", "type: wiki")]
+    [InlineData("empresas/acme/history/overview.md", "type: wiki")]
+    [InlineData(CompanyPath, "type: reference")]
+    public async Task Other_notes_need_no_category(string path, string fields)
+    {
+        _notes.Add(path, Page(fields));
+        var content = Page(fields).Replace("v1", "v2", StringComparison.Ordinal);
+
+        ResultAssert.Success(await UpdateAsync(path, content, _notes.Notes[path].Revision));
+
+        Assert.Equal(content, _notes.Notes[path].Content);
+    }
+
+    private static string Page(string fields) => $"---\ntitle: Acme\n{fields}\ncreated: 2026-12-01\n---\n\nv1\n";
 
     private Task<Result<Engrama.Core.Notes.SaveNote.SavedNote>> UpdateAsync(string path, string content, string revision) =>
         new UpdateNoteHandler(_notes, new KeywordRelatedNotes()).HandleAsync(new UpdateNoteCommand(path, content, revision), TestContext.Current.CancellationToken);

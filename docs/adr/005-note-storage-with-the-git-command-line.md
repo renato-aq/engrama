@@ -60,6 +60,7 @@ studies/        rag-chunking-strategies.md
 Plans and specs, added later, are folders inside `plans/`: see [ADR-007](007-plans-and-specs.md).
 `reference` was added in Phase 1.5, on 2026-12-20, for notes that describe how a system, domain or API works.
 `wiki`, added later, has its own folder at the root, even for a page with a `project`, which changes rule 4 below: see [ADR-011](011-global-wiki.md).
+The layout of the wiki changed later. The category tag of a wiki page defines its folder, and a new page has no `project`, so rule 4 below has no exception again: see [ADR-013](013-wiki-layout.md).
 A project may also be inside a group, at `projects/<group>/<project>/`, which changes rules 3, 4 and 5 below: see [ADR-012](012-project-groups.md).
 
 1. **File names are slugs:** lowercase ASCII letters, digits and hyphens, without accents, up to 80 characters plus `.md`. "Restoring a PostgreSQL backup" becomes `runbooks/restoring-a-postgresql-backup.md`.

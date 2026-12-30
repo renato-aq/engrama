@@ -21,12 +21,19 @@ public sealed record SaveNoteCommand(
 /// <param name="Existing">The groups that already existed, in alphabetical order, so that the user notices a typo.</param>
 public sealed record NewGroup(string Name, IReadOnlyList<string> Existing);
 
+/// <summary>
+/// A new wiki page that no link in <c>wiki.md</c> leads to (ADR-013, rules 13 and 14).
+/// </summary>
+/// <param name="Link">The link to add to <c>wiki.md</c>, by path, or null when there is no <c>wiki.md</c>.</param>
+public sealed record MissingWikiEntry(string? Link);
+
 /// <param name="Revision">The revision of the stored content, links rewritten.</param>
 /// <param name="Links">What happened to the links of the note (ADR-008, rule 14).</param>
 /// <param name="Waiting">Other notes with links that writing them again would point to this note (rule 15).</param>
 /// <param name="Related">Existing notes most like this one, that it does not link to yet (ADR-008).</param>
 /// <param name="RelatedFailure">Why the related notes could not be found, for the log. The write succeeded.</param>
 /// <param name="NewGroup">The group that the note created, or null (ADR-012, rule 14).</param>
+/// <param name="MissingWikiEntry">Set when the note is a new wiki page and there is something to say about its entry in <c>wiki.md</c>.</param>
 public sealed record SavedNote(
     NotePath Path,
     string Revision,
@@ -34,7 +41,8 @@ public sealed record SavedNote(
     IReadOnlyList<NotePath> Waiting,
     IReadOnlyList<RelatedNote> Related,
     Exception? RelatedFailure = null,
-    NewGroup? NewGroup = null)
+    NewGroup? NewGroup = null,
+    MissingWikiEntry? MissingWikiEntry = null)
 {
     /// <summary>
     /// The notes, other than <paramref name="self"/>, with a link that now resolves to it, each with its own
@@ -53,8 +61,8 @@ public sealed record SavedNote(
 /// <summary>
 /// Creates a note in the folder of its type and project, and commits it (ADR-005). The project may be inside a
 /// group, which the note does not name (ADR-012). A spec goes inside the folder of its plan (ADR-007), and
-/// a wiki page goes to the wiki, one per project (ADR-011). Links are stored by path (ADR-008). The repository is
-/// read once.
+/// a wiki page goes to the folder of its category, or to <c>wiki.md</c> (ADR-013). Links are stored by path
+/// (ADR-008). The repository is read once.
 /// </summary>
 /// <param name="defaults">What the base gives a new project without a kind; the standard defaults when absent.</param>
 public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IRelatedNotes related, NoteDefaults? defaults = null)
@@ -139,13 +147,39 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
                 return failure;
             }
 
-            return metadata is { Type: NoteType.Wiki, Project: { } owner } ? WikiPageTaken(owner, path) : TitleTaken(path);
+            return path.Value == NoteLayout.WikiFile ? MainWikiPageTaken() : TitleTaken(path);
         }
 
+        var waiting = SavedNote.WaitingFor(path, scanned, catalog);
+        var missingEntry = metadata.Type == NoteType.Wiki ? MissingEntryOf(self, scanned, waiting) : null;
         var relatedNotes = await RelatedNotesFinder.FindAsync(related, stored.Path, metadata, body.Body, scanned, cancellationToken);
 
         return new SavedNote(
-            stored.Path, stored.Revision, body.Links, SavedNote.WaitingFor(path, scanned, catalog), relatedNotes.Notes, relatedNotes.Failure, newGroup);
+            stored.Path, stored.Revision, body.Links, waiting, relatedNotes.Notes, relatedNotes.Failure, newGroup, missingEntry);
+    }
+
+    // Null when `wiki.md` links to the page, or waits for it, which the result already reports (ADR-013, rule 13).
+    private static MissingWikiEntry? MissingEntryOf(
+        LinkCandidate page, IReadOnlyList<ScannedNote> scanned, IReadOnlyList<NotePath> waiting)
+    {
+        if (page.Path.Value == NoteLayout.WikiFile)
+        {
+            return null;
+        }
+
+        if (scanned.FirstOrDefault(note => note.Path.Value == NoteLayout.WikiFile) is not { } main)
+        {
+            return new MissingWikiEntry(Link: null);
+        }
+
+        if (waiting.Contains(main.Path) || Backlinks.To(page.Path, [main]).Count > 0)
+        {
+            return null;
+        }
+
+        // Built as the stored form of a link by path, so that a title that cannot be shown in a link is left out.
+        var target = page.Path.Value[..^NotePath.Extension.Length];
+        return new MissingWikiEntry(LinkRewriter.Stored(new WikiLink(0, $"[[{target}]]", target, ShownText: null), page, heading: null));
     }
 
     /// <summary>
@@ -174,12 +208,16 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
         }
 
         var group = GroupIn(command);
+        var validType = NoteTypes.TryParse(command.Type?.Trim() ?? "", out var type);
+        var isWiki = validType && type == NoteType.Wiki;
         // As for the kind, only the value is checked when the type is not valid.
-        if (group is not null && NoteTypes.TryParse(command.Type?.Trim() ?? "", out var type) && type != NoteType.Project)
+        if (group is not null && validType && type != NoteType.Project)
         {
             problems.Add(
                 "`group` is only for notes of type `project`, where it says which group the new project is created in. "
-                + "Omit `group`: any other note names at most its `project`, never the group.");
+                + (isWiki
+                    ? "Omit `group`: a wiki page names neither a project nor a group."
+                    : "Omit `group`: any other note names at most its `project`, never the group."));
         }
         else if (group is not null && !Slug.IsValid(group))
         {
@@ -208,6 +246,14 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
             }
         }
 
+        if (isWiki)
+        {
+            problems.AddRange(ProblemsOfWikiPage(title, command.Tags, project));
+
+            // Refused whatever its value, so asking for a valid one would contradict the message.
+            project = null;
+        }
+
         if (string.IsNullOrWhiteSpace(command.Body))
         {
             problems.Add("`body` is required: the content of the note in Markdown, without front matter.");
@@ -230,6 +276,33 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
         }
 
         return problems.Count > 0 ? Failure.Invalid(problems) : new Note(value!, command.Body!);
+    }
+
+    // Rules for saving only (ADR-013, rules 7 and 8): NoteMetadata does not have them, so that pages in the old
+    // layout or written by hand can still be read and updated.
+    private static IEnumerable<string> ProblemsOfWikiPage(string title, IReadOnlyList<string>? tags, string? project)
+    {
+        var categories = WikiCategories.In([.. (tags ?? []).Select(NoteMetadata.NormalizeTag)]);
+        var allowed = string.Join(", ", WikiCategories.All.Select(category => $"`{category.Tag}`"));
+
+        if (categories.Count > 1)
+        {
+            var found = string.Join(", ", categories.Select(category => $"`{category.Tag}`"));
+            yield return $"`tags` has more than one wiki category: {found}. Keep only one of {allowed}, which decides the "
+                + "folder of the page. Only the main page of the wiki has none: its title is \"Wiki\".";
+        }
+        else if (categories.Count == 0 && Slug.From(title) != NoteLayout.WikiSlug)
+        {
+            yield return $"`tags` must have the category of the wiki page, which decides its folder: exactly one of {allowed}. "
+                + $"To save the main page of the wiki, `{NoteLayout.WikiFile}`, use the title \"Wiki\" and none of these tags.";
+        }
+
+        if (!string.IsNullOrWhiteSpace(project))
+        {
+            yield return "`project` is not for notes of type `wiki`: a project has no wiki page, and "
+                + $"`{NoteLayout.WikiFile}` links to its overview. To write about the project, update its overview. If the page "
+                + "is about another subject, omit `project`.";
+        }
     }
 
     private static string? GroupIn(SaveNoteCommand command) =>
@@ -326,11 +399,11 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
             + $"when it was saved, such as `{NoteLayout.PlanPathFor(project, "<plan>")}`.");
     }
 
-    // Another title would lead to the same path, so the message does not suggest one (ADR-011, rule 5).
-    private static Failure WikiPageTaken(string project, NotePath path) =>
+    // There is only one main page, so the message does not suggest saving under another name (ADR-013, rule 7).
+    private static Failure MainWikiPageTaken() =>
         new(
             FailureKind.Conflict,
-            $"The project `{project}` already has a wiki page, at `{path}`. Nothing was saved, because a project has only "
+            $"The main page of the wiki already exists, at `{NoteLayout.WikiFile}`. Nothing was saved, because there is only "
             + "one. Read it with `read_note`, merge the new content into it and save the complete text with "
             + "`update_note` and the revision you read.");
 

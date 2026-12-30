@@ -19,19 +19,22 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
     [Description(
         """
         Creates a note in the user's knowledge base and commits it to Git. The note goes to the folder of its
-        type, inside the folder of its project when it has one. The exception is a note of type wiki: with
-        project, it is the only wiki page of that project, at wiki/projects/<project>.md whatever its title;
-        without project, it goes to the wiki folder. Fails without saving when a note with the same title, or
-        the wiki page of the project, already exists: then read it, merge, and call update_note.
+        type, inside the folder of its project when it has one; the place of a wiki page is explained below.
+        Fails without saving when a note with the same title already exists there: then read it, merge, and
+        call update_note.
         The result also suggests related notes that may be worth linking.
         For a plan of work made of several specs, save the plan first as a note of type plan, then each spec
         as its own note of type spec, with plan set to the folder name of the plan and the same project. Start
         the title of each spec with a number, such as "001 Create the DbContext", so that the specs sort in
         order. Never put several specs in one note.
-        A wiki page about a general subject has exactly one of these tags, written exactly like this whatever
-        the language of the note: conceito (technical concepts), pessoa (people), empresa (companies),
-        ferramenta (tools) or processo (processes). Give the wiki page of a project a title different from the
-        title of its overview, such as "Payments Gateway wiki", so that a link by title is not ambiguous.
+        A wiki page is about one subject, its title, and goes to <category>/<subject>/overview.md. It has
+        exactly one of these tags, in Portuguese whatever the language of the note, which decides the folder:
+        conceito (technical concepts, conceitos/), pessoa (people, pessoas/), empresa (companies, empresas/),
+        ferramenta (tools, ferramentas/) or processo (processes, processos/). Its sections are Summary, What
+        we know, Related notes and Open questions. Adding its entry to wiki.md is part of saving a new page.
+        wiki.md is the main page of the wiki. To create it, only when the user asks, use the title "Wiki" and
+        none of those tags. A project has no wiki page: wiki.md links to its overview by path, such as
+        [[projects/acme/billing/overview|Billing]].
         About a person, a wiki page holds only the name and the context of that person in the user's life,
         such as "intern on the payments team": never contact details, documents or sensitive matters.
         """)]
@@ -45,7 +48,7 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         string body,
         [Description("Lowercase keywords, such as kubernetes or security.")]
         string[]? tags = null,
-        [Description("The folder name of an existing project, for notes that only make sense in that project. Omit it for knowledge that is useful in any project.")]
+        [Description("The folder name of an existing project, for notes that only make sense in that project. Omit it for wiki pages and for knowledge that is useful in any project.")]
         string? project = null,
         [Description("Only for type spec, and then required: the folder name of an existing plan in the same project, or without a project when project is omitted. It is in the path returned when the plan was saved, such as migrate-to-ef-core for plans/migrate-to-ef-core/plan.md or projects/dirf/plans/migrate-to-ef-core/plan.md.")]
         string? plan = null,
@@ -86,7 +89,8 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         Replaces the complete text of an existing note and commits it. The previous version stays in the Git
         history. Call read_note first: the revision must be the one it returned, so that changes made in the
         meantime are not lost. Keep everything worth keeping from the current text. When the title or tags
-        change, the result suggests related notes again.
+        change, the result suggests related notes again. The category of a wiki page does not change: at
+        <category>/<subject>/overview.md, its only category tag is the one of its folder.
         """)]
     public Task<CallToolResult> UpdateNoteAsync(
         UpdateNoteHandler handler,
@@ -280,6 +284,14 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
             {
                 text.Append(CultureInfo.InvariantCulture, $"\n- {path}");
             }
+        }
+
+        // Only the assistant can write the entry: the server never edits `wiki.md` on its own (ADR-013, rule 15).
+        if (saved.MissingWikiEntry is { } entry)
+        {
+            text.Append(entry.Link is { } link
+                ? $"\n\nNo link in `{NoteLayout.WikiFile}`, the main page of the wiki, leads to this page. Add this one with read_note and update_note, as part of saving the page, without waiting for another request:\n- {link}"
+                : $"\n\nThe wiki has no main page, `{NoteLayout.WikiFile}`, to link to this page. Tell the user, and do not create `{NoteLayout.WikiFile}` unless the user asks.");
         }
 
         // Last, after the link reports (spec 005).

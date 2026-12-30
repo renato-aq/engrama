@@ -16,6 +16,8 @@ The forces at play:
 
 ## Decision
 
+Projects no longer have wiki pages, which changes rules 8 and 18 and the risk about moving a project to another group: see [ADR-013](013-wiki-layout.md).
+
 ### The group is a folder
 
 1. **A group is a folder inside `projects/` that holds projects.** A project in a group is at `projects/<group>/<project>/`, and one without a group stays at `projects/<project>/`. There is one level only: no group inside a group.

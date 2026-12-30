@@ -72,6 +72,18 @@ public sealed class UpdateNoteToolTests : IAsyncLifetime
         Assert.Contains("Keep the path, type, project, plan and created date.", schema, StringComparison.Ordinal);
     }
 
+    // ADR-013, rules 10 and 17.
+    [Fact]
+    public async Task The_tool_says_that_the_category_of_a_wiki_page_does_not_change()
+    {
+        var tools = await _client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var description = Assert.Single(tools, tool => tool.Name == "update_note").Description.ReplaceLineEndings(" ");
+
+        Assert.Contains("The category of a wiki page does not change", description, StringComparison.Ordinal);
+        Assert.Contains("<category>/<subject>/overview.md", description, StringComparison.Ordinal);
+        Assert.Contains("only category tag is the one of its folder", description, StringComparison.Ordinal);
+    }
+
     private Task<CallToolResult> CallAsync(string tool, Dictionary<string, object?> arguments) =>
         _client.CallToolAsync(tool, arguments, cancellationToken: TestContext.Current.CancellationToken).AsTask();
 
