@@ -1,6 +1,7 @@
 using Engrama.Core.Notes;
 using Engrama.Core.Notes.Related;
 using Engrama.Core.Notes.SaveNote;
+using Engrama.Core.Notes.UpdateNote;
 using Engrama.Core.Tests.Fakes;
 using Xunit;
 
@@ -33,7 +34,7 @@ public class SaveNoteHandlerTests
     {
         var saved = ResultAssert.Success(await SaveAsync(new("Payments Gateway", "project", "## Overview\n", null, null)));
 
-        Assert.Equal("projects/payments-gateway/overview.md", saved.Path.Value);
+        Assert.Equal("projects/payments-gateway/overview-payments-gateway.md", saved.Path.Value);
         Assert.Contains("project: payments-gateway\n", _notes.Notes[saved.Path.Value].Content, StringComparison.Ordinal);
     }
 
@@ -348,14 +349,17 @@ public class SaveNoteHandlerTests
         Assert.Equal("old", Assert.Single(_notes.Notes).Value.Content);
     }
 
-    [Fact]
-    public async Task A_project_folder_without_an_overview_can_receive_it()
+    // ADR-014, rules 6 and 8: a similar name is an ordinary note.
+    [Theory]
+    [InlineData("projects/legacy-app/notes/ideas.md")]
+    [InlineData("projects/legacy-app/overview-old.md")]
+    public async Task A_project_folder_without_an_overview_can_receive_it(string existing)
     {
-        _notes.Add("projects/legacy-app/notes/ideas.md", "x");
+        _notes.Add(existing, "x");
 
         var saved = ResultAssert.Success(await SaveAsync(new("Legacy app", "project", "## Overview\n", null, null)));
 
-        Assert.Equal("projects/legacy-app/overview.md", saved.Path.Value);
+        Assert.Equal("projects/legacy-app/overview-legacy-app.md", saved.Path.Value);
     }
 
     // ADR-012, rules 2 and 11: only the folder says the group.
@@ -364,7 +368,7 @@ public class SaveNoteHandlerTests
     {
         var saved = ResultAssert.Success(await SaveAsync(new("Billing", "project", "## Overview\n", null, null, Group: " acme ")));
 
-        Assert.Equal("projects/acme/billing/overview.md", saved.Path.Value);
+        Assert.Equal("projects/acme/billing/overview-billing.md", saved.Path.Value);
         Assert.Equal(
             "---\ntitle: Billing\ntype: project\nproject: billing\nkind: software\ncreated: 2026-12-08\n---\n\n## Overview\n",
             Assert.Single(_notes.Notes).Value.Content);
@@ -375,7 +379,7 @@ public class SaveNoteHandlerTests
     {
         var saved = ResultAssert.Success(await SaveAsync(new("Billing", "project", "x", null, null, Group: " ")));
 
-        Assert.Equal("projects/billing/overview.md", saved.Path.Value);
+        Assert.Equal("projects/billing/overview-billing.md", saved.Path.Value);
         Assert.Null(saved.NewGroup);
     }
 
@@ -393,7 +397,7 @@ public class SaveNoteHandlerTests
         Assert.NotNull(first.NewGroup);
         Assert.Equal("acme", first.NewGroup.Name);
         Assert.Equal(["beta", "zeta"], first.NewGroup.Existing);
-        Assert.Equal("projects/acme/payroll/overview.md", second.Path.Value);
+        Assert.Equal("projects/acme/payroll/overview-payroll.md", second.Path.Value);
         Assert.Null(second.NewGroup);
     }
 
@@ -435,11 +439,19 @@ public class SaveNoteHandlerTests
         Assert.Single(_notes.Notes);
     }
 
+    // ADR-014, rule 8.
     [Theory]
+    [InlineData("projects/acme/billing/overview.md", null)]
     [InlineData("projects/acme/billing/overview.md", "acme")]
     [InlineData("projects/acme/billing/overview.md", "beta")]
+    [InlineData("projects/billing/overview.md", null)]
     [InlineData("projects/billing/overview.md", "acme")]
-    public async Task Refuses_a_project_that_already_has_an_overview_whatever_the_group(string existing, string group)
+    [InlineData("projects/acme/billing/overview-billing.md", null)]
+    [InlineData("projects/acme/billing/overview-billing.md", "acme")]
+    [InlineData("projects/acme/billing/overview-billing.md", "beta")]
+    [InlineData("projects/billing/overview-billing.md", null)]
+    [InlineData("projects/billing/overview-billing.md", "acme")]
+    public async Task Refuses_a_project_that_already_has_an_overview_whatever_the_group(string existing, string? group)
     {
         _notes.Add(existing, "old");
 
@@ -448,7 +460,76 @@ public class SaveNoteHandlerTests
         Assert.False(result.TryGetValue(out _, out var failure));
         Assert.Equal(FailureKind.Conflict, failure.Kind);
         Assert.Contains($"`{existing}`", failure.Message, StringComparison.Ordinal);
+        Assert.Contains("`update_note`", failure.Message, StringComparison.Ordinal);
         Assert.Equal("old", Assert.Single(_notes.Notes).Value.Content);
+        Assert.Equal(1, _notes.Lists);
+    }
+
+    // ADR-014, rule 8.
+    [Theory]
+    [InlineData("Billing", "project", null, null, "projects/billing", "overview-billing.md")]
+    [InlineData("Billing", "project", null, "acme", "projects/acme/billing", "overview-billing.md")]
+    [InlineData("Acme", "wiki", "empresa", null, "empresas/acme", "overview-acme.md")]
+    public async Task A_folder_with_both_overviews_cites_the_one_with_the_name_of_the_folder(
+        string title, string type, string? tag, string? group, string folder, string expected)
+    {
+        _notes.Add($"{folder}/overview.md", "old");
+        _notes.Add($"{folder}/{expected}", "old");
+
+        var result = await SaveAsync(new(title, type, "new", tag is null ? null : [tag], null, Group: group));
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Equal(FailureKind.Conflict, failure.Kind);
+        Assert.Contains($"`{folder}/{expected}`", failure.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("overview.md", failure.Message, StringComparison.Ordinal);
+        Assert.Equal(2, _notes.Notes.Count);
+        Assert.All(_notes.Notes.Values, note => Assert.Equal("old", note.Content));
+    }
+
+    // ADR-014, rule 5: the refusal must not depend on the write, which would create the old name again.
+    [Fact]
+    public async Task An_overview_deleted_while_saving_is_not_created_again_with_the_old_name()
+    {
+        _notes.Add("projects/billing/overview.md", "old");
+        var handler = new SaveNoteHandler(
+            new DeletingAfterReadRepository(_notes), new FixedTimeProvider(DateTimeOffset.UnixEpoch), new KeywordRelatedNotes());
+
+        var result = await handler.HandleAsync(new("Billing", "project", "new", null, null), TestContext.Current.CancellationToken);
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Equal(FailureKind.Conflict, failure.Kind);
+        Assert.Empty(_notes.Notes);
+    }
+
+    // Only projects and the subjects of the wiki have an overview (ADR-014, rule 1).
+    [Theory]
+    [InlineData("Overview notes", "note", "notes/overview.md", "notes/overview-notes.md")]
+    [InlineData("Wiki", "wiki", "overview.md", "wiki.md")]
+    public async Task A_note_called_overview_does_not_stop_a_note_that_is_not_one(string title, string type, string existing, string expected)
+    {
+        _notes.Add(existing, "x");
+
+        var saved = ResultAssert.Success(await SaveAsync(new(title, type, "x", null, null)));
+
+        Assert.Equal(expected, saved.Path.Value);
+    }
+
+    // ADR-014, rule 3: the name of the file passes the limit of 80 characters of the folder.
+    [Theory]
+    [InlineData("project", null, "projects")]
+    [InlineData("wiki", "empresa", "empresas")]
+    public async Task An_overview_in_a_folder_with_the_longest_name_is_created_and_updated(string type, string? tag, string parent)
+    {
+        var name = new string('a', 80);
+
+        var saved = ResultAssert.Success(await SaveAsync(new(name, type, "Before", tag is null ? null : [tag], null)));
+        var content = _notes.Notes[saved.Path.Value].Content.Replace("Before", "After", StringComparison.Ordinal);
+        var updated = ResultAssert.Success(await new UpdateNoteHandler(_notes, new KeywordRelatedNotes()).HandleAsync(
+            new(saved.Path.Value, content, saved.Revision), TestContext.Current.CancellationToken));
+
+        Assert.Equal($"{parent}/{name}/overview-{name}.md", saved.Path.Value);
+        Assert.Equal(saved.Path, updated.Path);
+        Assert.EndsWith("After\n", Assert.Single(_notes.Notes).Value.Content, StringComparison.Ordinal);
     }
 
     // ADR-012, rule 6: only a new group is refused.
@@ -459,18 +540,18 @@ public class SaveNoteHandlerTests
 
         var saved = ResultAssert.Success(await SaveAsync(new("Geometry", "project", "x", null, null, Group: "studies")));
 
-        Assert.Equal("projects/studies/geometry/overview.md", saved.Path.Value);
+        Assert.Equal("projects/studies/geometry/overview-geometry.md", saved.Path.Value);
         Assert.Null(saved.NewGroup);
     }
 
     // ADR-013, rules 3 and 5: only the category decides the folder, among any other tags.
     [Theory]
-    [InlineData("conceito", "conceitos/acme/overview.md")]
-    [InlineData("pessoa", "pessoas/acme/overview.md")]
-    [InlineData("empresa", "empresas/acme/overview.md")]
-    [InlineData("ferramenta", "ferramentas/acme/overview.md")]
-    [InlineData("processo", "processos/acme/overview.md")]
-    [InlineData(" #Empresa ", "empresas/acme/overview.md")]
+    [InlineData("conceito", "conceitos/acme/overview-acme.md")]
+    [InlineData("pessoa", "pessoas/acme/overview-acme.md")]
+    [InlineData("empresa", "empresas/acme/overview-acme.md")]
+    [InlineData("ferramenta", "ferramentas/acme/overview-acme.md")]
+    [InlineData("processo", "processos/acme/overview-acme.md")]
+    [InlineData(" #Empresa ", "empresas/acme/overview-acme.md")]
     public async Task Saves_a_wiki_page_in_the_folder_of_its_category(string category, string expected)
     {
         var saved = ResultAssert.Success(await SaveAsync(new("Acme", "wiki", "## Summary\n", ["cliente", category], null)));
@@ -483,7 +564,7 @@ public class SaveNoteHandlerTests
     [Theory]
     [InlineData("Wiki", null, "wiki.md")]
     [InlineData(" WIKI! ", "inicio", "wiki.md")]
-    [InlineData("Wiki", "conceito", "conceitos/wiki/overview.md")]
+    [InlineData("Wiki", "conceito", "conceitos/wiki/overview-wiki.md")]
     public async Task Only_the_title_wiki_without_a_category_saves_the_main_page(string title, string? tag, string expected)
     {
         var saved = ResultAssert.Success(await SaveAsync(new(title, "wiki", "## Summary\n", tag is null ? null : [tag], null)));
@@ -555,7 +636,9 @@ public class SaveNoteHandlerTests
     // The subject "Wiki" is not the main page, so it gets the usual message too.
     [Theory]
     [InlineData("Acme", "empresa", "empresas/acme/overview.md")]
+    [InlineData("Acme", "empresa", "empresas/acme/overview-acme.md")]
     [InlineData("Wiki", "conceito", "conceitos/wiki/overview.md")]
+    [InlineData("Wiki", "conceito", "conceitos/wiki/overview-wiki.md")]
     public async Task A_taken_subject_of_a_category_cites_its_page_and_suggests_a_more_specific_title(string title, string category, string path)
     {
         _notes.Add(path, "old");
@@ -567,6 +650,7 @@ public class SaveNoteHandlerTests
         Assert.Contains($"`{path}`", failure.Message, StringComparison.Ordinal);
         Assert.Contains("more specific title", failure.Message, StringComparison.Ordinal);
         Assert.Equal("old", Assert.Single(_notes.Notes).Value.Content);
+        Assert.Equal(1, _notes.Lists);
     }
 
     // ADR-013, rules 13 and 15. A link in another note does not make up for the one missing from `wiki.md`.
@@ -576,11 +660,11 @@ public class SaveNoteHandlerTests
     public async Task A_new_wiki_page_without_a_link_in_the_main_page_gives_the_link_to_add(string main)
     {
         _notes.Add("wiki.md", main);
-        _notes.Add("notes/customers.md", "[[empresas/acme/overview|Acme]]");
+        _notes.Add("notes/customers.md", "[[empresas/acme/overview-acme|Acme]]");
 
         var saved = ResultAssert.Success(await SaveAsync(new("Acme", "wiki", "## Summary\n", ["empresa"], null)));
 
-        Assert.Equal(new MissingWikiEntry("[[empresas/acme/overview|Acme]]"), saved.MissingWikiEntry);
+        Assert.Equal(new MissingWikiEntry("[[empresas/acme/overview-acme|Acme]]"), saved.MissingWikiEntry);
         Assert.Equal(main, _notes.Notes["wiki.md"].Content);
     }
 
@@ -591,13 +675,13 @@ public class SaveNoteHandlerTests
 
         var saved = ResultAssert.Success(await SaveAsync(new("Acme [beta]", "wiki", "x", ["empresa"], null)));
 
-        Assert.Equal("[[empresas/acme-beta/overview|empresas/acme-beta/overview]]", saved.MissingWikiEntry?.Link);
+        Assert.Equal("[[empresas/acme-beta/overview-acme-beta|empresas/acme-beta/overview-acme-beta]]", saved.MissingWikiEntry?.Link);
     }
 
     [Fact]
     public async Task A_new_wiki_page_already_linked_by_path_in_the_main_page_has_no_missing_entry()
     {
-        _notes.Add("wiki.md", "- [[empresas/acme/overview|Our customer]]\n");
+        _notes.Add("wiki.md", "- [[empresas/acme/overview-acme|Our customer]]\n");
 
         var saved = ResultAssert.Success(await SaveAsync(new("Acme", "wiki", "x", ["empresa"], null)));
 
@@ -627,14 +711,14 @@ public class SaveNoteHandlerTests
         var saved = ResultAssert.Success(await SaveAsync(new("Acme", "wiki", "x", ["empresa"], null)));
 
         Assert.Empty(saved.Waiting);
-        Assert.Equal("[[empresas/acme/overview|Acme]]", saved.MissingWikiEntry?.Link);
+        Assert.Equal("[[empresas/acme/overview-acme|Acme]]", saved.MissingWikiEntry?.Link);
     }
 
     // ADR-013, rule 14. A page in the old layout is not the main page.
     [Fact]
     public async Task A_new_wiki_page_without_a_main_page_reports_that_it_does_not_exist()
     {
-        _notes.Add("wiki/wiki.md", "[[empresas/acme/overview|Acme]]");
+        _notes.Add("wiki/wiki.md", "[[empresas/acme/overview-acme|Acme]]");
 
         var saved = ResultAssert.Success(await SaveAsync(new("Acme", "wiki", "x", ["empresa"], null)));
 
@@ -656,4 +740,27 @@ public class SaveNoteHandlerTests
 
     private Task<Engrama.Core.Result<SavedNote>> SaveAsync(SaveNoteCommand command) =>
         _handler.HandleAsync(command, TestContext.Current.CancellationToken);
+
+    /// <summary>
+    /// Every note disappears right after it is read, as when someone deletes it before the write.
+    /// </summary>
+    private sealed class DeletingAfterReadRepository(InMemoryNoteRepository inner) : INoteRepository
+    {
+        public Task<IReadOnlyList<NotePath>> ListAsync(CancellationToken cancellationToken) => inner.ListAsync(cancellationToken);
+
+        public async Task<Engrama.Core.Result<StoredNote>> ReadAsync(NotePath path, CancellationToken cancellationToken)
+        {
+            var read = await inner.ReadAsync(path, cancellationToken);
+            inner.Remove(path.Value);
+            return read;
+        }
+
+        public Task<Engrama.Core.Result<StoredNote>> CreateAsync(
+            NotePath path, string content, string title, CancellationToken cancellationToken) =>
+            inner.CreateAsync(path, content, title, cancellationToken);
+
+        public Task<Engrama.Core.Result<StoredNote>> UpdateAsync(
+            NotePath path, string content, string expectedRevision, string title, CancellationToken cancellationToken) =>
+            inner.UpdateAsync(path, content, expectedRevision, title, cancellationToken);
+    }
 }

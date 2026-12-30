@@ -6,6 +6,10 @@ namespace Engrama.Core.Notes;
 public static class NoteLayout
 {
     public const string ProjectsFolder = "projects";
+    /// <summary>
+    /// The old name of an overview, still recognized but never created (ADR-014, rule 5). A new one is named by
+    /// <see cref="OverviewFileOf"/>.
+    /// </summary>
     public const string OverviewFile = "overview.md";
     public const string PlansFolder = "plans";
     public const string PlanFile = "plan.md";
@@ -48,14 +52,16 @@ public static class NoteLayout
     /// </summary>
     /// <param name="project">
     /// The folder of the project that the metadata names, which may be inside a group (ADR-012, rule 8), or null
-    /// when it names none.
+    /// when it names none. A note of type <see cref="NoteType.Project"/> always has one.
     /// </param>
     public static NotePath PathFor(NoteMetadata metadata, ProjectFolder? project)
     {
         var slug = Slug.From(metadata.Title);
         var path = metadata.Type switch
         {
-            NoteType.Project => $"{PrefixOf(project)}{OverviewFile}",
+            NoteType.Project => project is null
+                ? throw new ArgumentNullException(nameof(project), "The overview of a project is named after its folder.")
+                : $"{PrefixOf(project)}{OverviewFileOf(project.Name)}",
             NoteType.Plan => PlanPathFor(project, slug),
             NoteType.Spec => $"{PlanFolder(project, metadata.Plan!)}{SpecsFolder}/{slug}{NotePath.Extension}",
             NoteType.Wiki => WikiPathFor(metadata, slug),
@@ -68,12 +74,18 @@ public static class NoteLayout
     }
 
     /// <summary>
+    /// The file name of a new overview, directly inside the folder named <paramref name="folder"/>
+    /// (ADR-014, rule 1).
+    /// </summary>
+    public static string OverviewFileOf(string folder) => $"overview-{folder}{NotePath.Extension}";
+
+    /// <summary>
     /// Whether <paramref name="file"/>, directly inside the folder named <paramref name="folder"/>, is the overview
     /// of that folder: <c>overview-&lt;folder&gt;.md</c>, or the old name, <c>overview.md</c>. Both are names, not
     /// paths, and the comparison is exact (ADR-014, rules 1, 5 and 6).
     /// </summary>
     public static bool IsOverview(string folder, string file) =>
-        file == $"overview-{folder}{NotePath.Extension}" || file == OverviewFile;
+        file == OverviewFileOf(folder) || file == OverviewFile;
 
     /// <summary>
     /// The path of the note of a plan, in a project or at the root when <paramref name="project"/> is null.
@@ -118,7 +130,7 @@ public static class NoteLayout
 
     private static string WikiPathFor(NoteMetadata metadata, string slug) => WikiCategories.In(metadata.Tags) switch
     {
-        [var category] => $"{category.Folder}/{slug}/{OverviewFile}",
+        [var category] => $"{category.Folder}/{slug}/{OverviewFileOf(slug)}",
         [] when slug == WikiSlug => WikiFile,
         _ => throw new ArgumentException("A new wiki page has one category, or is the main page.", nameof(metadata)),
     };

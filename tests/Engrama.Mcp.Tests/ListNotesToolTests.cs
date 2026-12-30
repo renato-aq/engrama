@@ -86,9 +86,9 @@ public sealed class ListNotesToolTests : IAsyncLifetime
 
         Assert.Equal(
             $"2 notes match.\n\n- projects/run-a-marathon/notes/shoes.md | Shoes | note | {DateTime.Now:yyyy-MM-dd}\n"
-            + $"- projects/run-a-marathon/overview.md | Run a marathon | project | {DateTime.Now:yyyy-MM-dd}",
+            + $"- projects/run-a-marathon/overview-run-a-marathon.md | Run a marathon | project | {DateTime.Now:yyyy-MM-dd}",
             goals);
-        Assert.StartsWith("1 note matches.\n\n- projects/run-a-marathon/overview.md", goalProjects, StringComparison.Ordinal);
+        Assert.StartsWith("1 note matches.\n\n- projects/run-a-marathon/overview-run-a-marathon.md", goalProjects, StringComparison.Ordinal);
         Assert.True(unknown.IsError);
         Assert.Contains("`kind` has an unknown value", Text(unknown), StringComparison.Ordinal);
     }

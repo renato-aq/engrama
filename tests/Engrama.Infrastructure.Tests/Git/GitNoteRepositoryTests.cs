@@ -207,9 +207,9 @@ public class GitNoteRepositoryTests
         var updated = (await new UpdateNoteHandler(repository.Notes, new KeywordRelatedNotes()).HandleAsync(
             new(saved.Path.Value, committed.Replace("See", "See [[Card refunds]] and", StringComparison.Ordinal), saved.Revision), Token)).Value();
 
-        Assert.EndsWith("See [[projects/payments-gateway/overview#Links|Payments Gateway]].\n", committed, StringComparison.Ordinal);
+        Assert.EndsWith("See [[projects/payments-gateway/overview-payments-gateway#Links|Payments Gateway]].\n", committed, StringComparison.Ordinal);
         Assert.EndsWith(
-            "See [[notes/card-refunds|Card refunds]] and [[projects/payments-gateway/overview#Links|Payments Gateway]].\n",
+            "See [[notes/card-refunds|Card refunds]] and [[projects/payments-gateway/overview-payments-gateway#Links|Payments Gateway]].\n",
             repository.Git("show", $"HEAD:{saved.Path}"),
             StringComparison.Ordinal);
         Assert.Equal(updated.Revision, (await repository.Notes.ReadAsync(saved.Path, Token)).Value().Revision);
@@ -229,10 +229,10 @@ public class GitNoteRepositoryTests
 
         var goals = (await new ListNotesHandler(repository.Notes).HandleAsync(new(null, null, null, null, null, null, "goal"), Token)).Value();
 
-        Assert.Contains("\nkind: goal\n", repository.Git("show", "HEAD~2:projects/run-a-marathon/overview.md"), StringComparison.Ordinal);
-        Assert.Contains("\nkind: software\n", repository.Git("show", "HEAD:projects/engrama/overview.md"), StringComparison.Ordinal);
+        Assert.Contains("\nkind: goal\n", repository.Git("show", "HEAD~2:projects/run-a-marathon/overview-run-a-marathon.md"), StringComparison.Ordinal);
+        Assert.Contains("\nkind: software\n", repository.Git("show", "HEAD:projects/engrama/overview-engrama.md"), StringComparison.Ordinal);
         Assert.Equal(
-            ["projects/run-a-marathon/notes/shoes.md", "projects/run-a-marathon/overview.md"],
+            ["projects/run-a-marathon/notes/shoes.md", "projects/run-a-marathon/overview-run-a-marathon.md"],
             goals.Notes.Select(note => note.Path.Value));
         Assert.Empty(repository.Git("status", "--porcelain"));
     }
@@ -255,7 +255,7 @@ public class GitNoteRepositoryTests
         Assert.Equal(
             "Add references/oauth-2-0-authorization-code-flow.md\n"
             + "Add projects/dirf/references/dirfapp-front-end-architecture.md\n"
-            + "Add projects/dirf/overview.md\n",
+            + "Add projects/dirf/overview-dirf.md\n",
             repository.Git("log", "--format=%s"));
         Assert.Empty(repository.Git("status", "--porcelain"));
     }
@@ -285,7 +285,7 @@ public class GitNoteRepositoryTests
             "Add projects/dirf/plans/migracao-para-ef-core/specs/000-preparar-a-solucao.md\n"
             + "Add projects/dirf/plans/migracao-para-ef-core/specs/001-criar-o-dbcontext.md\n"
             + "Add projects/dirf/plans/migracao-para-ef-core/plan.md\n"
-            + "Add projects/dirf/overview.md\n",
+            + "Add projects/dirf/overview-dirf.md\n",
             repository.Git("log", "--format=%s"));
         Assert.Equal(FailureKind.NotFound, missing.Kind);
         Assert.Empty(repository.Git("status", "--porcelain"));

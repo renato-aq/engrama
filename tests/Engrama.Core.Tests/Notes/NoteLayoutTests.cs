@@ -16,7 +16,7 @@ public class NoteLayoutTests
     [InlineData("reference", "payments", "projects/payments/references/the-title.md")]
     [InlineData("note", null, "notes/the-title.md")]
     [InlineData("runbook", "payments", "projects/payments/runbooks/the-title.md")]
-    [InlineData("project", "the-title", "projects/the-title/overview.md")]
+    [InlineData("project", "the-title", "projects/the-title/overview-the-title.md")]
     [InlineData("plan", null, "plans/the-title/plan.md")]
     [InlineData("plan", "payments", "projects/payments/plans/the-title/plan.md")]
     public void Places_notes_by_type_and_project(string type, string? project, string expected)

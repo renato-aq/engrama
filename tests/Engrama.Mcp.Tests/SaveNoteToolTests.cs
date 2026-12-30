@@ -252,7 +252,7 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Contains("`references/oauth-2-0-authorization-code-flow.md`", Text(general), StringComparison.Ordinal);
         Assert.True(File.Exists(Path.Combine(_factory.NotesPath, "references/oauth-2-0-authorization-code-flow.md")));
         Assert.Equal(
-            "Add references/oauth-2-0-authorization-code-flow.md\nAdd projects/dirf/references/dirfapp-front-end-architecture.md\nAdd projects/dirf/overview.md\n",
+            "Add references/oauth-2-0-authorization-code-flow.md\nAdd projects/dirf/references/dirfapp-front-end-architecture.md\nAdd projects/dirf/overview-dirf.md\n",
             _factory.Git("log", "--format=%s"));
     }
 
@@ -336,10 +336,10 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         var sameGroup = Text(await SaveAsync(new() { ["title"] = "Payroll", ["type"] = "project", ["body"] = "x", ["group"] = "acme" }));
         var typo = Text(await SaveAsync(new() { ["title"] = "Website", ["type"] = "project", ["body"] = "x", ["group"] = "acmee" }));
 
-        Assert.True(File.Exists(Path.Combine(_factory.NotesPath, "projects/acme/billing/overview.md")));
+        Assert.True(File.Exists(Path.Combine(_factory.NotesPath, "projects/acme/billing/overview-billing.md")));
         Assert.Contains("The group `acme` is new", first, StringComparison.Ordinal);
         Assert.Contains("There were no groups before it.", first, StringComparison.Ordinal);
-        Assert.Contains("`projects/acme/payroll/overview.md`", sameGroup, StringComparison.Ordinal);
+        Assert.Contains("`projects/acme/payroll/overview-payroll.md`", sameGroup, StringComparison.Ordinal);
         Assert.DoesNotContain("is new", sameGroup, StringComparison.Ordinal);
         Assert.Contains("The group `acmee` is new", typo, StringComparison.Ordinal);
         Assert.Contains("already existed are: `acme`.", typo, StringComparison.Ordinal);
@@ -356,7 +356,7 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
 
         Assert.Contains("`wiki.md`", text, StringComparison.Ordinal);
         Assert.Contains("update_note", text, StringComparison.Ordinal);
-        Assert.Contains("\n- [[empresas/acme/overview|Acme]]", text, StringComparison.Ordinal);
+        Assert.Contains("\n- [[empresas/acme/overview-acme|Acme]]", text, StringComparison.Ordinal);
         Assert.DoesNotContain("do not create", text, StringComparison.Ordinal);
         Assert.Equal(main, File.ReadAllText(Path.Combine(_factory.NotesPath, "wiki.md")));
     }

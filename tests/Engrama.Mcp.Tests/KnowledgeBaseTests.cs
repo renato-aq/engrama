@@ -104,8 +104,8 @@ public sealed class KnowledgeBaseTests : IDisposable
         Assert.Equal(KindsLine + "In this base `kind` defaults to `goal`: pass `software` for a software project.", KindsLineOf(client));
         Assert.DoesNotContain("the default", client.ServerInstructions, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(client.ServerInstructions!, "such as a personal goal"));
-        Assert.Contains("\nkind: goal\n", File.ReadAllText(Path.Combine(factory.NotesPath, "projects/run-a-marathon/overview.md")), StringComparison.Ordinal);
-        Assert.Contains("\nkind: software\n", File.ReadAllText(Path.Combine(factory.NotesPath, "projects/engrama/overview.md")), StringComparison.Ordinal);
+        Assert.Contains("\nkind: goal\n", File.ReadAllText(Path.Combine(factory.NotesPath, "projects/run-a-marathon/overview-run-a-marathon.md")), StringComparison.Ordinal);
+        Assert.Contains("\nkind: software\n", File.ReadAllText(Path.Combine(factory.NotesPath, "projects/engrama/overview-engrama.md")), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public sealed class KnowledgeBaseTests : IDisposable
         Assert.Equal(KindsLine + "Omit `kind` for a software project.", KindsLineOf(client));
         Assert.DoesNotContain("defaults to", client.ServerInstructions, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(client.ServerInstructions!, "such as a personal goal"));
-        Assert.Contains("\nkind: software\n", File.ReadAllText(Path.Combine(factory.NotesPath, "projects/payments/overview.md")), StringComparison.Ordinal);
+        Assert.Contains("\nkind: software\n", File.ReadAllText(Path.Combine(factory.NotesPath, "projects/payments/overview-payments.md")), StringComparison.Ordinal);
     }
 
     [Fact]
