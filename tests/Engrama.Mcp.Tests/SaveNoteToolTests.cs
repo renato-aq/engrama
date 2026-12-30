@@ -192,6 +192,36 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Equal(ToolResults.InternalErrorMessage, Text(result));
     }
 
+    [Fact]
+    public async Task The_group_parameter_is_optional_and_explains_what_a_group_is()
+    {
+        var tools = await _client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var schema = Assert.Single(tools, tool => tool.Name == "save_note").JsonSchema;
+
+        var description = schema.GetProperty("properties").GetProperty("group").GetProperty("description").GetString();
+
+        Assert.Contains("Only for type project", description, StringComparison.Ordinal);
+        Assert.Contains("a folder that keeps related projects together", description, StringComparison.Ordinal);
+        Assert.DoesNotContain(schema.GetProperty("required").EnumerateArray(), name => name.GetString() == "group");
+    }
+
+    // ADR-012, rule 14.
+    [Fact]
+    public async Task Saving_the_first_project_of_a_group_says_that_the_group_is_new()
+    {
+        var first = Text(await SaveAsync(new() { ["title"] = "Billing", ["type"] = "project", ["body"] = "x", ["group"] = "acme" }));
+        var sameGroup = Text(await SaveAsync(new() { ["title"] = "Payroll", ["type"] = "project", ["body"] = "x", ["group"] = "acme" }));
+        var typo = Text(await SaveAsync(new() { ["title"] = "Website", ["type"] = "project", ["body"] = "x", ["group"] = "acmee" }));
+
+        Assert.True(File.Exists(Path.Combine(_factory.NotesPath, "projects/acme/billing/overview.md")));
+        Assert.Contains("The group `acme` is new", first, StringComparison.Ordinal);
+        Assert.Contains("There were no groups before it.", first, StringComparison.Ordinal);
+        Assert.Contains("`projects/acme/payroll/overview.md`", sameGroup, StringComparison.Ordinal);
+        Assert.DoesNotContain("is new", sameGroup, StringComparison.Ordinal);
+        Assert.Contains("The group `acmee` is new", typo, StringComparison.Ordinal);
+        Assert.Contains("already existed are: `acme`.", typo, StringComparison.Ordinal);
+    }
+
     private Task<CallToolResult> SaveAsync(Dictionary<string, object?> arguments) =>
         _client.CallToolAsync("save_note", arguments, cancellationToken: TestContext.Current.CancellationToken).AsTask();
 

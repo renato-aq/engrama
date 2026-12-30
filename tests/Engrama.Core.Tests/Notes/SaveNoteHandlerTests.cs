@@ -358,6 +358,109 @@ public class SaveNoteHandlerTests
         Assert.Equal("projects/legacy-app/overview.md", saved.Path.Value);
     }
 
+    // ADR-012, rules 2 and 11: only the folder says the group.
+    [Fact]
+    public async Task Creates_a_project_in_a_group_without_writing_the_group()
+    {
+        var saved = ResultAssert.Success(await SaveAsync(new("Billing", "project", "## Overview\n", null, null, Group: " acme ")));
+
+        Assert.Equal("projects/acme/billing/overview.md", saved.Path.Value);
+        Assert.Equal(
+            "---\ntitle: Billing\ntype: project\nproject: billing\nkind: software\ncreated: 2026-12-08\n---\n\n## Overview\n",
+            Assert.Single(_notes.Notes).Value.Content);
+    }
+
+    [Fact]
+    public async Task A_blank_group_creates_the_project_without_a_group()
+    {
+        var saved = ResultAssert.Success(await SaveAsync(new("Billing", "project", "x", null, null, Group: " ")));
+
+        Assert.Equal("projects/billing/overview.md", saved.Path.Value);
+        Assert.Null(saved.NewGroup);
+    }
+
+    // ADR-012, rule 14.
+    [Fact]
+    public async Task Only_the_first_project_of_a_group_reports_it_as_new_with_the_groups_that_existed()
+    {
+        _notes.Add("projects/zeta/website/overview.md", "x");
+        _notes.Add("projects/beta/store/overview.md", "x");
+        _notes.Add("projects/engrama/overview.md", "x");
+
+        var first = ResultAssert.Success(await SaveAsync(new("Billing", "project", "x", null, null, Group: "acme")));
+        var second = ResultAssert.Success(await SaveAsync(new("Payroll", "project", "x", null, null, Group: "acme")));
+
+        Assert.NotNull(first.NewGroup);
+        Assert.Equal("acme", first.NewGroup.Name);
+        Assert.Equal(["beta", "zeta"], first.NewGroup.Existing);
+        Assert.Equal("projects/acme/payroll/overview.md", second.Path.Value);
+        Assert.Null(second.NewGroup);
+    }
+
+    // ADR-012, rule 12.
+    [Theory]
+    [InlineData("Deploy", "runbook", "acme", "`group` is only for notes of type `project`")]
+    [InlineData("Billing", "project", "a/b", "lowercase letters, digits and hyphens, such as `a-b`")]
+    [InlineData("Billing", "project", "Acme", "lowercase letters, digits and hyphens, such as `acme`")]
+    [InlineData("Billing", "project", "billing", "`group` has the name of the project being created")]
+    [InlineData("Billing", "project", "wiki", "`group` is `wiki`, a name reserved")]
+    [InlineData("References", "project", null, "the project `references`, a name reserved")]
+    [InlineData("References", "project", "acme", "the project `references`, a name reserved")]
+    [InlineData("Beta", "project", null, "set `group` to `beta`")]
+    [InlineData("Billing", "project", "engrama", "`engrama` is an existing project, in `projects/engrama`")]
+    [InlineData("Billing", "project", "store", "`store` is an existing project, in `projects/beta/store`")]
+    public async Task Refuses_a_group_or_project_name_that_cannot_be_used(string title, string type, string? group, string correction)
+    {
+        _notes.Add("projects/engrama/overview.md", "x");
+        _notes.Add("projects/beta/store/overview.md", "x");
+
+        var message = ResultAssert.Invalid(await SaveAsync(new(title, type, "x", null, null, Group: group)));
+
+        Assert.Contains(correction, message, StringComparison.Ordinal);
+        Assert.Equal(2, _notes.Notes.Count);
+    }
+
+    // ADR-012, rule 13.
+    [Fact]
+    public async Task Refuses_a_group_for_an_existing_project_without_an_overview()
+    {
+        _notes.Add("projects/legacy-app/notes/ideas.md", "x");
+
+        var message = ResultAssert.Invalid(await SaveAsync(new("Legacy app", "project", "x", null, null, Group: "acme")));
+
+        Assert.Contains("already exists in `projects/legacy-app`", message, StringComparison.Ordinal);
+        Assert.Contains("Omit `group`", message, StringComparison.Ordinal);
+        Assert.Single(_notes.Notes);
+    }
+
+    [Theory]
+    [InlineData("projects/acme/billing/overview.md", "acme")]
+    [InlineData("projects/acme/billing/overview.md", "beta")]
+    [InlineData("projects/billing/overview.md", "acme")]
+    public async Task Refuses_a_project_that_already_has_an_overview_whatever_the_group(string existing, string group)
+    {
+        _notes.Add(existing, "old");
+
+        var result = await SaveAsync(new("Billing", "project", "new", null, null, Group: group));
+
+        Assert.False(result.TryGetValue(out _, out var failure));
+        Assert.Equal(FailureKind.Conflict, failure.Kind);
+        Assert.Contains($"`{existing}`", failure.Message, StringComparison.Ordinal);
+        Assert.Equal("old", Assert.Single(_notes.Notes).Value.Content);
+    }
+
+    // ADR-012, rule 6: only a new group is refused.
+    [Fact]
+    public async Task An_existing_group_with_a_reserved_name_still_receives_projects()
+    {
+        _notes.Add("projects/studies/algebra/overview.md", "x");
+
+        var saved = ResultAssert.Success(await SaveAsync(new("Geometry", "project", "x", null, null, Group: "studies")));
+
+        Assert.Equal("projects/studies/geometry/overview.md", saved.Path.Value);
+        Assert.Null(saved.NewGroup);
+    }
+
     private Task<Engrama.Core.Result<SavedNote>> SaveAsync(SaveNoteCommand command) =>
         _handler.HandleAsync(command, TestContext.Current.CancellationToken);
 }

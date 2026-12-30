@@ -43,11 +43,13 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         string? plan = null,
         [Description("Only for type project: software, or goal for a project that is not software, such as a personal goal. Without it, the default of the knowledge base.")]
         string? kind = null,
+        [Description("Only for type project, to create it inside a group: a folder that keeps related projects together, such as the systems of one company. Lowercase letters, digits and hyphens, such as acme for projects/acme/billing. A group that does not exist is created. Omit it for a project without a group. Other notes only name their project, never the group.")]
+        string? group = null,
         CancellationToken cancellationToken = default)
     {
         return results.RunAsync(
             "save_note",
-            () => handler.HandleAsync(new SaveNoteCommand(title, type, body, tags, project, plan, kind), cancellationToken),
+            () => handler.HandleAsync(new SaveNoteCommand(title, type, body, tags, project, plan, kind, group), cancellationToken),
             saved => Describe($"Saved the note at `{saved.Path}`. Revision: `{saved.Revision}`.", Logged(saved)));
     }
 
@@ -102,7 +104,7 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         """)]
     public Task<CallToolResult> ListNotesAsync(
         ListNotesHandler handler,
-        [Description("Only notes inside this folder, such as runbooks or projects/payments-gateway.")]
+        [Description("Only notes inside this folder, such as runbooks or projects/payments-gateway. For a group of projects, projects/<group> lists the notes of all its projects.")]
         string? folder = null,
         [Description("Only notes of this type: adr, runbook, incident, snippet, meeting, study, reference, note, project, plan or spec.")]
         string? type = null,
@@ -224,6 +226,17 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
     {
         var text = new StringBuilder(summary);
         var links = saved.Links;
+
+        // First, because a typo in the group is easier to undo before more notes are saved (ADR-012, rule 14).
+        if (saved.NewGroup is { } group)
+        {
+            var existing = group.Existing.Count == 0
+                ? "There were no groups before it."
+                : $"The groups that already existed are: {string.Join(", ", group.Existing.Select(name => $"`{name}`"))}.";
+            text.Append(
+                CultureInfo.InvariantCulture,
+                $"\n\nThe group `{group.Name}` is new, created with this project. {existing} Tell the user, so that a typo is noticed: Engrama cannot move a project to another group, so the user would have to move its folder by hand.");
+        }
 
         if (links.Rewritten.Count > 0)
         {
