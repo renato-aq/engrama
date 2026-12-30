@@ -142,14 +142,16 @@ projects/
       references/ invoice-rules.md
 plans/          learn-rag/plan.md
 runbooks/       restoring-a-postgresql-backup.md
-wiki/
-  mtls.md
-  projects/     billing.md
+wiki.md                                      # the main page of the wiki
+conceitos/      mtls/overview.md
+empresas/       acme/overview.md
 ```
 
-A **group** is a folder that keeps related projects together, such as the systems of one company, in `projects/<group>/<project>/`. There is one level of groups, and project names are unique in the whole base, so notes name only their project. `list_notes` with the folder `projects/<group>` lists the notes of all its projects, except their wiki pages ([ADR-012](docs/adr/012-project-groups.md)).
+A **group** is a folder that keeps related projects together, such as the systems of one company, in `projects/<group>/<project>/`. There is one level of groups, and project names are unique in the whole base, so notes name only their project. `list_notes` with the folder `projects/<group>` lists the notes of all its projects ([ADR-012](docs/adr/012-project-groups.md)).
 
-The **wiki** sums up what the knowledge base knows and leads to the notes that hold the detail. A page about a general subject lives in `wiki/<subject>.md`, with one of the tags `conceito` (concepts), `pessoa` (people), `empresa` (companies), `ferramenta` (tools) or `processo` (processes). Each project can have one page, in `wiki/projects/<project>.md`, with or without a group ([ADR-011](docs/adr/011-global-wiki.md)).
+The **wiki** sums up what the knowledge base knows and leads to the notes that hold the detail. Its main page is `wiki.md`, at the root, one per base. Each subject has a page of its own at `<category>/<subject>/overview.md`, and exactly one tag says its category and decides the folder: `conceito` (concepts, in `conceitos/`), `pessoa` (people, in `pessoas/`), `empresa` (companies, in `empresas/`), `ferramenta` (tools, in `ferramentas/`) or `processo` (processes, in `processos/`). The category cannot change after the page is saved, because Engrama does not move notes yet. A project has no wiki page: `wiki.md` links to its overview ([ADR-011](docs/adr/011-global-wiki.md), [ADR-013](docs/adr/013-wiki-layout.md)).
+
+Pages in the old layout, `wiki/<subject>.md` and `wiki/projects/<project>.md`, can still be read and edited, but Engrama does not move them. Saving the same subject again creates a second page, so move the old one by hand first, and correct its tags and the links to it.
 
 A project overview also says what kind of project it is, in `kind`: `software`, the default, or `goal` for a project that is not software, such as a personal goal. Each kind has its own overview template, and `list_notes` filters projects by kind ([ADR-010](docs/adr/010-project-kinds.md)).
 
@@ -193,7 +195,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - [x] Related notes suggested when saving
 - [x] Separate knowledge bases, one server instance per base, e.g. `work` and `personal` (ADR-009)
 - [x] Project kinds (`software` and `goal`) with their own overview templates (ADR-010)
-- [x] A global wiki that sums up subjects and projects and leads to their notes (ADR-011)
+- [x] A global wiki that sums up subjects and leads to their notes and to the projects (ADR-011, ADR-013)
 - [x] Project groups, as folders inside `projects/` (ADR-012)
 
 **Exit criteria:** a new note lands in the right folder without manual correction, and saving it shows the related notes.
@@ -303,12 +305,13 @@ Ask in plain language, for example:
 > *"Save this as a runbook for the payments-gateway project."*
 > *"Create a project called Payments Gateway: it is the card payments API, I am the tech lead, the stack is .NET and PostgreSQL."*
 > *"Create the project Billing in the group acme: it issues the invoices."*
-> *"Update the wiki page of the billing project with what we decided today."*
+> *"Create the main page of the wiki, with links to my projects."*
+> *"Create a wiki page about the company Acme: it is the client of the Billing project."*
 > *"What do my notes say about certificate rotation?"*
 > *"List my ADRs."*
 > *"Save this migration plan for the dirf project, with one spec per step."*
 
-A note with a title that already exists is not duplicated: the assistant reads it, merges the new content and updates it. The wiki changes only when you ask, so its pages can go stale until you do.
+A note with a title that already exists is not duplicated: the assistant reads it, merges the new content and updates it. When you ask for a new wiki page, its entry in `wiki.md` is part of the request, but `wiki.md` itself is created only if you ask for it. Otherwise the wiki changes only when you ask, so its pages can go stale until you do.
 
 ### 4. Keep personal notes in a separate knowledge base (optional)
 
@@ -358,7 +361,7 @@ The notes folder is a valid Obsidian vault, and the stored links render as the t
 **Moving a project to another group.** Engrama cannot do it yet, and the stored links hold the full path of each note, so they have to be updated with the move. With the settings above on, and while the assistant is not saving notes:
 
 1. Check that the project has an `overview.md`: a group is recognized by the overviews of its projects.
-2. In Obsidian, drag the folder of the project to `projects/<group>/`, creating the group folder if needed, or to `projects/` to take it out of a group. Obsidian updates the links to its notes. The notes themselves do not name the group, and the wiki page of the project stays where it is.
+2. In Obsidian, drag the folder of the project to `projects/<group>/`, creating the group folder if needed, or to `projects/` to take it out of a group. Obsidian updates the links to its notes. The notes themselves do not name the group.
 3. Commit the moved files and the updated links yourself, because Engrama commits only the notes it writes.
 
 Do not run an Engrama version from before groups on a base that has them: it reads the group as a project and does not find the projects inside it.
