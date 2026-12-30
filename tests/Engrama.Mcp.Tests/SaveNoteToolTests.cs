@@ -320,6 +320,40 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Contains("already existed are: `acme`.", typo, StringComparison.Ordinal);
     }
 
+    // ADR-013, rules 12, 13 and 15.
+    [Fact]
+    public async Task Saving_a_wiki_page_gives_the_link_to_add_to_the_main_page()
+    {
+        await SaveAsync(new() { ["title"] = "Wiki", ["type"] = "wiki", ["body"] = "## Summary\n" });
+        var main = File.ReadAllText(Path.Combine(_factory.NotesPath, "wiki.md"));
+
+        var text = await SaveCompanyPageAsync();
+
+        Assert.Contains("`wiki.md`", text, StringComparison.Ordinal);
+        Assert.Contains("update_note", text, StringComparison.Ordinal);
+        Assert.Contains("\n- [[empresas/acme/overview|Acme]]", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("do not create", text, StringComparison.Ordinal);
+        Assert.Equal(main, File.ReadAllText(Path.Combine(_factory.NotesPath, "wiki.md")));
+    }
+
+    // ADR-013, rule 14.
+    [Fact]
+    public async Task Saving_a_wiki_page_without_a_main_page_says_to_tell_the_user_and_not_to_create_it()
+    {
+        var text = await SaveCompanyPageAsync();
+
+        Assert.Contains("Tell the user", text, StringComparison.Ordinal);
+        Assert.Contains("do not create `wiki.md` unless the user asks", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("[[", text, StringComparison.Ordinal);
+        Assert.False(File.Exists(Path.Combine(_factory.NotesPath, "wiki.md")));
+    }
+
+    private async Task<string> SaveCompanyPageAsync()
+    {
+        string[] tags = ["empresa"];
+        return Text(await SaveAsync(new() { ["title"] = "Acme", ["type"] = "wiki", ["body"] = "x", ["tags"] = tags }));
+    }
+
     private Task<CallToolResult> SaveAsync(Dictionary<string, object?> arguments) =>
         _client.CallToolAsync("save_note", arguments, cancellationToken: TestContext.Current.CancellationToken).AsTask();
 

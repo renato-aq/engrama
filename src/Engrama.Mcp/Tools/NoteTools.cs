@@ -282,6 +282,14 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
             }
         }
 
+        // Only the assistant can write the entry: the server never edits `wiki.md` on its own (ADR-013, rule 15).
+        if (saved.MissingWikiEntry is { } entry)
+        {
+            text.Append(entry.Link is { } link
+                ? $"\n\nNo link in `{NoteLayout.WikiFile}`, the main page of the wiki, leads to this page. Add this one with read_note and update_note, as part of saving the page, without waiting for another request:\n- {link}"
+                : $"\n\nThe wiki has no main page, `{NoteLayout.WikiFile}`, to link to this page. Tell the user, and do not create `{NoteLayout.WikiFile}` unless the user asks.");
+        }
+
         // Last, after the link reports (spec 005).
         if (saved.Related.Count > 0)
         {
