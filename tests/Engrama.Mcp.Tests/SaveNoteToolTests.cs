@@ -114,17 +114,30 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Contains("server instructions, which say when to use each type; note is the last resort", schema, StringComparison.Ordinal);
     }
 
-    // ADR-011, rule 3: the description must not say that every note of a project is in its folder.
+    // ADR-013, rules 3, 4 and 17.
     [Fact]
     public async Task The_tool_lists_the_wiki_type_and_says_where_its_pages_go()
     {
         var tools = await _client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
-        var tool = Assert.Single(tools, tool => tool.Name == "save_note");
+        var properties = Assert.Single(tools, tool => tool.Name == "save_note").JsonSchema.GetProperty("properties");
+        var description = await DescriptionAsync();
 
-        var type = tool.JsonSchema.GetProperty("properties").GetProperty("type").GetProperty("description").GetString();
+        Assert.Contains("reference, note, wiki, project, plan, spec", properties.GetProperty("type").GetProperty("description").GetString(), StringComparison.Ordinal);
+        Assert.Contains("Omit it for wiki pages", properties.GetProperty("project").GetProperty("description").GetString(), StringComparison.Ordinal);
+        Assert.Contains("<category>/<subject>/overview.md", description, StringComparison.Ordinal);
+        Assert.DoesNotContain("wiki/projects", description, StringComparison.Ordinal);
+    }
 
-        Assert.Contains("reference, note, wiki, project, plan, spec", type, StringComparison.Ordinal);
-        Assert.Contains("wiki/projects/<project>.md", tool.Description, StringComparison.Ordinal);
+    // ADR-013, rules 6, 12 and 16.
+    [Fact]
+    public async Task The_tool_explains_the_main_page_of_the_wiki_and_its_links_to_projects()
+    {
+        var description = await DescriptionAsync();
+
+        Assert.Contains("only when the user asks, use the title \"Wiki\" and none of those tags", description, StringComparison.Ordinal);
+        Assert.Contains("Adding its entry to wiki.md is part of saving", description, StringComparison.Ordinal);
+        Assert.Contains("A project has no wiki page", description, StringComparison.Ordinal);
+        Assert.Matches(@"wiki\.md links to its overview by path, such as \[\[projects/[^|\]]+/overview\|[^\]]+\]\]", description);
     }
 
     // ADR-011, rule 16. The base of these tests has no name, so the text starts with no introduction.
@@ -138,13 +151,14 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.InRange(end, line.Length, VisibleInstructionsLength);
     }
 
-    // ADR-011, rule 14: the lines must be in the part of the instructions that reaches the assistant.
+    // ADR-011, rule 14, and ADR-013, rule 17: the lines must be in the part of the instructions that reaches the assistant.
     [Fact]
     public async Task The_visible_instructions_explain_the_wiki_and_the_groups()
     {
         var wiki = VisibleLineStartingWith("The wiki ");
         var group = VisibleLineStartingWith("A group ");
 
+        Assert.Contains("`wiki.md`", wiki, StringComparison.Ordinal);
         Assert.Contains("leads to the notes", wiki, StringComparison.Ordinal);
         Assert.Contains("only when the user asks", wiki, StringComparison.Ordinal);
         Assert.Contains("folder of projects", group, StringComparison.Ordinal);
@@ -165,31 +179,42 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Contains("name and context", parts[1], StringComparison.Ordinal);
     }
 
-    // ADR-011, rule 9: the tags are in Portuguese and nothing validates them, so a typo here reaches the notes.
-    [Theory]
-    [InlineData("conceito")]
-    [InlineData("pessoa")]
-    [InlineData("empresa")]
-    [InlineData("ferramenta")]
-    [InlineData("processo")]
-    public async Task The_tool_gives_the_tags_of_a_wiki_page(string tag)
+    public static TheoryData<string, string> Categories
     {
-        Assert.Matches($@"\b{tag}\b", await DescriptionAsync());
+        get
+        {
+            var data = new TheoryData<string, string>();
+            foreach (var category in WikiCategories.All)
+            {
+                data.Add(category.Tag, category.Folder);
+            }
+
+            return data;
+        }
     }
 
-    // ADR-011, rules 9, 10 and 12.
+    // ADR-013, rule 3: the text and the code must agree, or the assistant is refused or files the page elsewhere.
+    [Theory]
+    [MemberData(nameof(Categories))]
+    public async Task The_tool_gives_the_tag_and_the_folder_of_each_wiki_category(string tag, string folder)
+    {
+        Assert.Matches($@"\b{tag} \([^)]*\b{folder}/\)", await DescriptionAsync());
+    }
+
+    // ADR-011, rule 12, and ADR-013, rule 17.
     [Fact]
-    public async Task The_tool_explains_the_tag_the_title_and_the_people_of_a_wiki_page()
+    public async Task The_tool_explains_the_tag_the_sections_and_the_people_of_a_wiki_page()
     {
         var description = await DescriptionAsync();
 
         Assert.Contains("exactly one of these tags", description, StringComparison.Ordinal);
-        Assert.Contains("a title different from the title of its overview", description, StringComparison.Ordinal);
+        Assert.Contains("Summary, What we know, Related notes and Open questions", description, StringComparison.Ordinal);
         Assert.Contains("only the name and the context of that person", description, StringComparison.Ordinal);
         Assert.Contains("never contact details, documents or sensitive matters", description, StringComparison.Ordinal);
+        Assert.DoesNotContain("title different", description, StringComparison.Ordinal);
     }
 
-    // ADR-011, rule 14.
+    // ADR-013, rule 17.
     [Fact]
     public async Task The_description_of_the_tool_stays_under_2000_characters()
     {
