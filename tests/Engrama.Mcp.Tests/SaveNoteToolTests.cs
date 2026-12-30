@@ -114,7 +114,7 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Contains("server instructions, which say when to use each type; note is the last resort", schema, StringComparison.Ordinal);
     }
 
-    // ADR-013, rules 3, 4 and 17.
+    // ADR-013, rules 3, 4 and 17, and ADR-014, rule 1.
     [Fact]
     public async Task The_tool_lists_the_wiki_type_and_says_where_its_pages_go()
     {
@@ -124,11 +124,11 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
 
         Assert.Contains("reference, note, wiki, project, plan, spec", properties.GetProperty("type").GetProperty("description").GetString(), StringComparison.Ordinal);
         Assert.Contains("Omit it for wiki pages", properties.GetProperty("project").GetProperty("description").GetString(), StringComparison.Ordinal);
-        Assert.Contains("<category>/<subject>/overview.md", description, StringComparison.Ordinal);
+        Assert.Contains("<category>/<subject>/overview-<subject>.md", description, StringComparison.Ordinal);
         Assert.DoesNotContain("wiki/projects", description, StringComparison.Ordinal);
     }
 
-    // ADR-013, rules 6, 12 and 16.
+    // ADR-013, rules 6, 12 and 16, and ADR-014, rule 1.
     [Fact]
     public async Task The_tool_explains_the_main_page_of_the_wiki_and_its_links_to_projects()
     {
@@ -137,7 +137,7 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Contains("only when the user asks, use the title \"Wiki\" and none of those tags", description, StringComparison.Ordinal);
         Assert.Contains("Adding its entry to wiki.md is part of saving", description, StringComparison.Ordinal);
         Assert.Contains("A project has no wiki page", description, StringComparison.Ordinal);
-        Assert.Matches(@"wiki\.md links to its overview by path, such as \[\[projects/[^|\]]+/overview\|[^\]]+\]\]", description);
+        Assert.Contains("wiki.md links to its overview by path, such as [[projects/acme/billing/overview-billing|Billing]]", description, StringComparison.Ordinal);
     }
 
     // ADR-011, rule 16. The base of these tests has no name, so the text starts with no introduction.
