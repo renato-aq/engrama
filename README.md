@@ -129,7 +129,7 @@ Notes about a project live in `projects/<project>/`, and general knowledge lives
 ```text
 projects/
   payments-gateway/
-    overview.md
+    overview-payments-gateway.md
     runbooks/   rotating-mtls-certificates.md
     references/ authentication-flow.md
     plans/
@@ -138,26 +138,28 @@ projects/
         specs/  001-create-the-dbcontext.md
   acme/                                      # a group
     billing/
-      overview.md
+      overview-billing.md
       references/ invoice-rules.md
 plans/          learn-rag/plan.md
 runbooks/       restoring-a-postgresql-backup.md
 wiki.md                                      # the main page of the wiki
-conceitos/      mtls/overview.md
-empresas/       acme/overview.md
+conceitos/      mtls/overview-mtls.md
+empresas/       acme/overview-acme.md
 ```
 
 A **group** is a folder that keeps related projects together, such as the systems of one company, in `projects/<group>/<project>/`. There is one level of groups, and project names are unique in the whole base, so notes name only their project. `list_notes` with the folder `projects/<group>` lists the notes of all its projects ([ADR-012](docs/adr/012-project-groups.md)).
 
-The **wiki** sums up what the knowledge base knows and leads to the notes that hold the detail. Its main page is `wiki.md`, at the root, one per base. Each subject has a page of its own at `<category>/<subject>/overview.md`, and exactly one tag says its category and decides the folder: `conceito` (concepts, in `conceitos/`), `pessoa` (people, in `pessoas/`), `empresa` (companies, in `empresas/`), `ferramenta` (tools, in `ferramentas/`) or `processo` (processes, in `processos/`). The category cannot change after the page is saved, because Engrama does not move notes yet. A project has no wiki page: `wiki.md` links to its overview ([ADR-011](docs/adr/011-global-wiki.md), [ADR-013](docs/adr/013-wiki-layout.md)).
+The **wiki** sums up what the knowledge base knows and leads to the notes that hold the detail. Its main page is `wiki.md`, at the root, one per base. Each subject has a page of its own at `<category>/<subject>/overview-<subject>.md`, and exactly one tag says its category and decides the folder: `conceito` (concepts, in `conceitos/`), `pessoa` (people, in `pessoas/`), `empresa` (companies, in `empresas/`), `ferramenta` (tools, in `ferramentas/`) or `processo` (processes, in `processos/`). The category cannot change after the page is saved, because Engrama does not move notes yet. A project has no wiki page: `wiki.md` links to its overview ([ADR-011](docs/adr/011-global-wiki.md), [ADR-013](docs/adr/013-wiki-layout.md)).
 
 Pages in the old layout, `wiki/<subject>.md` and `wiki/projects/<project>.md`, can still be read and edited, but Engrama does not move them. Saving the same subject again creates a second page, so move the old one by hand first, and correct its tags and the links to it.
+
+The **overview** of a project or subject is named after its folder, `overview-<folder>.md`, so that Obsidian shows which one it is. The old name, `overview.md`, still works, but new overviews never use it, and Engrama does not rename existing files. You can [rename them in Obsidian](#5-open-the-notes-in-obsidian-optional) ([ADR-014](docs/adr/014-overview-file-names.md)).
 
 A project overview also says what kind of project it is, in `kind`: `software`, the default, or `goal` for a project that is not software, such as a personal goal. Each kind has its own overview template, and `list_notes` filters projects by kind ([ADR-010](docs/adr/010-project-kinds.md)).
 
 Built-in templates cover **project overviews** (software and goal), **ADRs**, **runbooks**, **incident post-mortems**, **snippets**, **meeting notes**, **study notes**, **references**, **wiki pages**, **plans** and **specs**.
 
-Notes link to each other by title: `[[Payments Gateway]]`, `[[Deploy|the deploy runbook]]` or `[[Deploy#Rollback]]`. When a note is saved, Engrama resolves each link and stores it by path, with the title as the shown text: `[[projects/payments-gateway/overview|Payments Gateway]]`. A link it cannot resolve, or whose title several notes share, is kept as written and reported, and saving a note lists the notes that were waiting for its title ([ADR-008](docs/adr/008-links-between-notes.md)).
+Notes link to each other by title: `[[Payments Gateway]]`, `[[Deploy|the deploy runbook]]` or `[[Deploy#Rollback]]`. When a note is saved, Engrama resolves each link and stores it by path, with the title as the shown text: `[[projects/payments-gateway/overview-payments-gateway|Payments Gateway]]`. A link it cannot resolve, or whose title several notes share, is kept as written and reported, and saving a note lists the notes that were waiting for its title ([ADR-008](docs/adr/008-links-between-notes.md)).
 
 ## Roadmap
 
@@ -197,6 +199,7 @@ Each phase ships something usable *and* teaches one RAG or architecture concept.
 - [x] Project kinds (`software` and `goal`) with their own overview templates (ADR-010)
 - [x] A global wiki that sums up subjects and leads to their notes and to the projects (ADR-011, ADR-013)
 - [x] Project groups, as folders inside `projects/` (ADR-012)
+- [x] Overviews named after their folder, so that Obsidian shows the subject of each one (ADR-014)
 
 **Exit criteria:** a new note lands in the right folder without manual correction, and saving it shows the related notes.
 
@@ -355,16 +358,20 @@ Each server tells the assistant which base it is and what belongs in it, and the
 
 The notes folder is a valid Obsidian vault, and the stored links render as the titles of their notes. Open the folder with **Open folder as vault**, then in **Settings → Files and links**:
 
-- set **New link format** to **Absolute path in vault**, so that links created in Obsidian keep the form Engrama stores. The other formats can point elsewhere in Engrama: a relative link with folders, such as `[[runbooks/deploy|Deploy]]` inside a project, is read as a path from the root, so it is reported as unresolved, or points to the note at that path from the root if there is one; and a link by file name alone, such as `[[overview|Payments Gateway]]`, is read as a title, so it may point to a different note than in Obsidian;
+- set **New link format** to **Absolute path in vault**, so that links created in Obsidian keep the form Engrama stores. The other formats can point elsewhere in Engrama: a relative link with folders, such as `[[runbooks/deploy|Deploy]]` inside a project, is read as a path from the root, so it is reported as unresolved, or points to the note at that path from the root if there is one; and a link by file name alone, such as `[[overview-payments-gateway|Payments Gateway]]`, is read as a title, so it may point to a different note than in Obsidian;
 - keep **Use [[Wikilinks]]** and **Automatically update internal links** on, so that a note moved in Obsidian keeps its links. A note moved outside Obsidian breaks the links to it.
+
+**Renaming an overview.** With the settings above on, and while the assistant is not saving notes, rename `overview.md` to `overview-<folder>.md` in Obsidian, using the exact name of its folder. Obsidian updates the links to it. Then commit the renamed file and the updated links yourself, because Engrama commits only the notes it writes.
+
+If you rename the folder of a project or subject, rename its `overview-<folder>.md` to match. Otherwise Engrama no longer recognizes it as the overview and can create a second one. For a project, also correct the `project` field of its notes.
 
 **Moving a project to another group.** Engrama cannot do it yet, and the stored links hold the full path of each note, so they have to be updated with the move. With the settings above on, and while the assistant is not saving notes:
 
-1. Check that the project has an `overview.md`: a group is recognized by the overviews of its projects.
-2. In Obsidian, drag the folder of the project to `projects/<group>/`, creating the group folder if needed, or to `projects/` to take it out of a group. Obsidian updates the links to its notes. The notes themselves do not name the group.
+1. Check that the project has an overview, `overview-<project>.md` or the old `overview.md`: a group is recognized by the overviews of its projects.
+2. In Obsidian, drag the folder of the project to `projects/<group>/`, creating the group folder if needed, or to `projects/` to take it out of a group. Obsidian updates the links to its notes. The notes themselves do not name the group, and the overview keeps its file name.
 3. Commit the moved files and the updated links yourself, because Engrama commits only the notes it writes.
 
-Do not run an Engrama version from before groups on a base that has them: it reads the group as a project and does not find the projects inside it.
+Do not run an Engrama version from before groups on a base that has them: it reads the group as a project and does not find the projects inside it. The same happens with a version from before `overview-<folder>.md`, which does not recognize that name and can also create a second overview, named `overview.md`.
 
 A link that is still unresolved appears in Obsidian as a link to a missing note. Clicking it creates an empty file outside Engrama's folders, so create the note through the assistant instead. Engrama ignores the `.obsidian` folder and never commits it; add it to `.gitignore` if you do not want to see it in `git status`.
 
