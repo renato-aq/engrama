@@ -69,14 +69,16 @@ public sealed class ProjectFolders
     // The steps of ADR-012, rule 4, in order.
     private static List<ProjectFolder> Classify(string folder, IReadOnlyList<string[]> notes)
     {
-        if (notes.Any(segments => segments is [_, _, NoteLayout.OverviewFile]))
+        if (notes.Any(segments => segments is [_, _, var file] && NoteLayout.IsOverview(folder, file)))
         {
             return [new ProjectFolder(folder, Group: null)];
         }
 
         var grouped = notes
-            .Where(segments => segments is [_, _, var name, NoteLayout.OverviewFile] && !IsReserved(name))
+            .Where(segments => segments is [_, _, var name, var file] && NoteLayout.IsOverview(name, file) && !IsReserved(name))
             .Select(segments => new ProjectFolder(segments[2], Group: folder))
+            // A folder with both names is still one project (ADR-014, rule 5).
+            .Distinct()
             .ToList();
 
         return grouped.Count > 0 ? grouped : [new ProjectFolder(folder, Group: null)];
@@ -95,4 +97,12 @@ public sealed record ProjectFolder(string Name, string? Group)
     public string Path => Group is null
         ? $"{NoteLayout.ProjectsFolder}/{Name}"
         : $"{NoteLayout.ProjectsFolder}/{Group}/{Name}";
+
+    /// <summary>
+    /// Whether the note at <paramref name="path"/> is directly in this folder, with one of the names of its
+    /// overview (<see cref="NoteLayout.IsOverview"/>).
+    /// </summary>
+    public bool HasOverviewAt(NotePath path) =>
+        path.Value.StartsWith($"{Path}/", StringComparison.Ordinal)
+        && NoteLayout.IsOverview(Name, path.Value[(Path.Length + 1)..]);
 }

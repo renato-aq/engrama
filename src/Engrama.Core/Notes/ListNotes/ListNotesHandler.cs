@@ -84,8 +84,9 @@ public sealed class ListNotesHandler(INoteRepository notes)
 
     // The kind of each project, from its overview: a valid note of type project that belongs to it (ADR-010,
     // rule 12). An overview without the field is a software project. When a project has several overviews, the
-    // first in path order counts, and those at `overview.md` in a folder of the project, inside a group or not,
-    // come before the others (ADR-012, rule 17).
+    // first in path order counts, and those with the name of an overview in a folder of the project, inside a
+    // group or not, come before the others (ADR-012, rule 17). In a folder with both names, path order puts
+    // `overview-<folder>.md` before `overview.md`, as ADR-014, rule 9, requires.
     private static Dictionary<string, ProjectKind> KindsOfProjects(IReadOnlyList<ScannedNote> scanned, ProjectFolders folders)
     {
         var kinds = new Dictionary<string, ProjectKind>(StringComparer.Ordinal);
@@ -94,7 +95,7 @@ public sealed class ListNotesHandler(INoteRepository notes)
         {
             if (note.Note?.Metadata is { Type: NoteType.Project } metadata && ProjectOf(note, folders) is { } project)
             {
-                if (folders.FoldersOf(project).Any(folder => note.Path.Value == $"{folder.Path}/{NoteLayout.OverviewFile}"))
+                if (folders.FoldersOf(project).Any(folder => folder.HasOverviewAt(note.Path)))
                 {
                     kinds.TryAdd(project, metadata.ProjectKind);
                 }

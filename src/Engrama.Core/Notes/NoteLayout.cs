@@ -68,6 +68,14 @@ public static class NoteLayout
     }
 
     /// <summary>
+    /// Whether <paramref name="file"/>, directly inside the folder named <paramref name="folder"/>, is the overview
+    /// of that folder: <c>overview-&lt;folder&gt;.md</c>, or the old name, <c>overview.md</c>. Both are names, not
+    /// paths, and the comparison is exact (ADR-014, rules 1, 5 and 6).
+    /// </summary>
+    public static bool IsOverview(string folder, string file) =>
+        file == $"overview-{folder}{NotePath.Extension}" || file == OverviewFile;
+
+    /// <summary>
     /// The path of the note of a plan, in a project or at the root when <paramref name="project"/> is null.
     /// The plan exists when this file exists.
     /// </summary>

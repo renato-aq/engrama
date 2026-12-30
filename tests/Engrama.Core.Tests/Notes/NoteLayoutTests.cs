@@ -58,6 +58,20 @@ public class NoteLayoutTests
         Assert.Empty(NoteLayout.PlansIn(notePaths, new ProjectFolder("engrama", Group: null)).ToList());
     }
 
+    // ADR-014, rules 1, 5 and 6: two exact names, and no other.
+    [Theory]
+    [InlineData("overview-billing.md", true)]
+    [InlineData("overview.md", true)]
+    [InlineData("overview-other.md", false)]
+    [InlineData("overview-billing-old.md", false)]
+    [InlineData("overview-Billing.md", false)]
+    [InlineData("Overview.md", false)]
+    [InlineData("billing.md", false)]
+    public void Recognizes_the_overview_of_a_folder_by_its_exact_name(string file, bool expected)
+    {
+        Assert.Equal(expected, NoteLayout.IsOverview("billing", file));
+    }
+
     [Theory]
     [InlineData("projects/payments/plans/migrate/plan.md", "plan", null, "migrate")]
     [InlineData("plans/migrate/plan.md", "plan", null, "migrate")]

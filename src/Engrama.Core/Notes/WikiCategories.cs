@@ -28,10 +28,11 @@ public static class WikiCategories
 
     /// <summary>
     /// The category whose folder holds the page at <paramref name="path"/>, or null when the path is not
-    /// <c>&lt;category&gt;/&lt;subject&gt;/overview.md</c>.
+    /// the overview of a subject: <c>&lt;category&gt;/&lt;subject&gt;/overview-&lt;subject&gt;.md</c>, or
+    /// <c>overview.md</c> in the same folder (ADR-014, rule 5).
     /// </summary>
     public static WikiCategory? OfPage(NotePath path) =>
-        path.Value.Split('/') is [var folder, _, NoteLayout.OverviewFile]
+        path.Value.Split('/') is [var folder, var subject, var file] && NoteLayout.IsOverview(subject, file)
             ? All.FirstOrDefault(category => category.Folder == folder)
             : null;
 }
