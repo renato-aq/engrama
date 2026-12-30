@@ -26,6 +26,8 @@ The forces at play:
 7. **`list_notes` and `search_notes` filter by plan.** The filter returns the plan note and its specs, and it combines with `project`. A spec matches by its `plan` field. A plan note has no such field, so it matches by the folder that holds it, when it is where the layout puts plans.
 8. **A repeated plan or spec title is merged,** as for any other note (ADR-005).
 
+Project groups, added later, change the paths of rules 2 and 3 and the filter of rule 7 for a project inside a group: see [ADR-012](012-project-groups.md).
+
 ```text
 projects/
   dirf/

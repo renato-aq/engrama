@@ -10,6 +10,7 @@ public static class NoteLayout
     public const string PlansFolder = "plans";
     public const string PlanFile = "plan.md";
     public const string SpecsFolder = "specs";
+    public const string WikiFolder = "wiki";
 
     public static string FolderOf(NoteType type) => type switch
     {
@@ -21,6 +22,7 @@ public static class NoteLayout
         NoteType.Study => "studies",
         NoteType.Reference => "references",
         NoteType.Note => "notes",
+        NoteType.Wiki => WikiFolder,
         NoteType.Project => ProjectsFolder,
         NoteType.Plan => PlansFolder,
         NoteType.Spec => SpecsFolder,
@@ -29,17 +31,25 @@ public static class NoteLayout
 
     /// <summary>
     /// The path of a new note. The slug of the title must not be empty. A plan is a folder named after its
-    /// title, and its specs go inside it (ADR-007).
+    /// title, and its specs go inside it (ADR-007). The wiki page of a project is named after the project and stays
+    /// outside its folder (ADR-011, rule 3).
     /// </summary>
-    public static NotePath PathFor(NoteMetadata metadata)
+    /// <param name="project">
+    /// The folder of the project that the metadata names, which may be inside a group (ADR-012, rule 8), or null
+    /// when it names none.
+    /// </param>
+    public static NotePath PathFor(NoteMetadata metadata, ProjectFolder? project)
     {
         var slug = Slug.From(metadata.Title);
         var path = metadata.Type switch
         {
-            NoteType.Project => $"{ProjectsFolder}/{metadata.Project}/{OverviewFile}",
-            NoteType.Plan => PlanPathFor(metadata.Project, slug),
-            NoteType.Spec => $"{PlanFolder(metadata.Project, metadata.Plan!)}{SpecsFolder}/{slug}{NotePath.Extension}",
-            _ => $"{ProjectFolder(metadata.Project)}{FolderOf(metadata.Type)}/{slug}{NotePath.Extension}",
+            NoteType.Project => $"{PrefixOf(project)}{OverviewFile}",
+            NoteType.Plan => PlanPathFor(project, slug),
+            NoteType.Spec => $"{PlanFolder(project, metadata.Plan!)}{SpecsFolder}/{slug}{NotePath.Extension}",
+            NoteType.Wiki => metadata.Project is { } name
+                ? $"{WikiFolder}/{ProjectsFolder}/{name}{NotePath.Extension}"
+                : $"{WikiFolder}/{slug}{NotePath.Extension}",
+            _ => $"{PrefixOf(project)}{FolderOf(metadata.Type)}/{slug}{NotePath.Extension}",
         };
 
         return NotePath.Parse(path).TryGetValue(out var value, out var failure)
@@ -51,15 +61,15 @@ public static class NoteLayout
     /// The path of the note of a plan, in a project or at the root when <paramref name="project"/> is null.
     /// The plan exists when this file exists.
     /// </summary>
-    public static string PlanPathFor(string? project, string plan) => $"{PlanFolder(project, plan)}{PlanFile}";
+    public static string PlanPathFor(ProjectFolder? project, string plan) => $"{PlanFolder(project, plan)}{PlanFile}";
 
     /// <summary>
     /// The plans of a project, or of the root when <paramref name="project"/> is null: the folders that hold
     /// a plan note.
     /// </summary>
-    public static IEnumerable<string> PlansIn(IEnumerable<NotePath> paths, string? project)
+    public static IEnumerable<string> PlansIn(IEnumerable<NotePath> paths, ProjectFolder? project)
     {
-        var prefix = $"{ProjectFolder(project)}{PlansFolder}/";
+        var prefix = $"{PrefixOf(project)}{PlansFolder}/";
 
         return paths
             .Where(path => path.Value.StartsWith(prefix, StringComparison.Ordinal))
@@ -71,8 +81,8 @@ public static class NoteLayout
     /// <summary>
     /// The plan that a note belongs to, or null. A spec names its plan in the front matter, which is
     /// authoritative (ADR-005). A plan has no such field, so it is the folder that holds it, only when the
-    /// note is at <c>plans/&lt;plan&gt;/plan.md</c> or <c>projects/&lt;project&gt;/plans/&lt;plan&gt;/plan.md</c>,
-    /// the same places where <see cref="PlansIn"/> finds plans.
+    /// note is at <c>plans/&lt;plan&gt;/plan.md</c>, <c>projects/&lt;project&gt;/plans/&lt;plan&gt;/plan.md</c> or
+    /// <c>projects/&lt;group&gt;/&lt;project&gt;/plans/&lt;plan&gt;/plan.md</c> (ADR-012, rule 16).
     /// </summary>
     public static string? PlanOf(NotePath path, NoteMetadata metadata) => metadata.Type switch
     {
@@ -81,24 +91,15 @@ public static class NoteLayout
         {
             [PlansFolder, var plan, PlanFile] => plan,
             [ProjectsFolder, _, PlansFolder, var plan, PlanFile] => plan,
+            // A project in a group never has a reserved name (ADR-012, rule 4).
+            [ProjectsFolder, _, var project, PlansFolder, var plan, PlanFile] when !ProjectFolders.IsReserved(project) => plan,
             _ => null,
         },
         _ => null,
     };
 
-    /// <summary>
-    /// The project whose folder holds the note, or null for general knowledge.
-    /// </summary>
-    public static string? ProjectOf(NotePath path)
-    {
-        var segments = path.Value.Split('/');
+    private static string PrefixOf(ProjectFolder? project) => project is null ? "" : $"{project.Path}/";
 
-        return segments.Length >= 3 && segments[0] == ProjectsFolder ? segments[1] : null;
-    }
-
-    private static string ProjectFolder(string? project) =>
-        project is null ? "" : $"{ProjectsFolder}/{project}/";
-
-    private static string PlanFolder(string? project, string plan) =>
-        $"{ProjectFolder(project)}{PlansFolder}/{plan}/";
+    private static string PlanFolder(ProjectFolder? project, string plan) =>
+        $"{PrefixOf(project)}{PlansFolder}/{plan}/";
 }

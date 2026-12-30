@@ -11,6 +11,9 @@ namespace Engrama.Mcp.Tests;
 
 public sealed class SaveNoteToolTests : IAsyncLifetime
 {
+    // What Claude Code shows of the server instructions (ADR-011).
+    private const int VisibleInstructionsLength = 4096;
+
     private readonly EngramaFactory _factory = new();
     private McpClient _client = null!;
 
@@ -111,6 +114,88 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Contains("server instructions, which say when to use each type; note is the last resort", schema, StringComparison.Ordinal);
     }
 
+    // ADR-011, rule 3: the description must not say that every note of a project is in its folder.
+    [Fact]
+    public async Task The_tool_lists_the_wiki_type_and_says_where_its_pages_go()
+    {
+        var tools = await _client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var tool = Assert.Single(tools, tool => tool.Name == "save_note");
+
+        var type = tool.JsonSchema.GetProperty("properties").GetProperty("type").GetProperty("description").GetString();
+
+        Assert.Contains("reference, note, wiki, project, plan, spec", type, StringComparison.Ordinal);
+        Assert.Contains("wiki/projects/<project>.md", tool.Description, StringComparison.Ordinal);
+    }
+
+    // ADR-011, rule 16. The base of these tests has no name, so the text starts with no introduction.
+    [Fact]
+    public async Task The_line_of_reference_ends_before_the_client_cuts_the_instructions()
+    {
+        var line = LineOf("reference");
+        var end = _client.ServerInstructions!.IndexOf(line, StringComparison.Ordinal) + line.Length;
+
+        Assert.StartsWith("Engrama is the user's knowledge base", _client.ServerInstructions, StringComparison.Ordinal);
+        Assert.InRange(end, line.Length, VisibleInstructionsLength);
+    }
+
+    // ADR-011, rule 14: the lines must be in the part of the instructions that reaches the assistant.
+    [Fact]
+    public async Task The_visible_instructions_explain_the_wiki_and_the_groups()
+    {
+        var wiki = VisibleLineStartingWith("The wiki ");
+        var group = VisibleLineStartingWith("A group ");
+
+        Assert.Contains("leads to the notes", wiki, StringComparison.Ordinal);
+        Assert.Contains("only when the user asks", wiki, StringComparison.Ordinal);
+        Assert.Contains("folder of projects", group, StringComparison.Ordinal);
+        Assert.Contains("name the project, not the group", group, StringComparison.Ordinal);
+    }
+
+    // ADR-011, rule 12: the exception is for the wiki alone and does not weaken the rule.
+    [Fact]
+    public async Task The_visible_instructions_forbid_secrets_and_personal_data_except_a_name_and_context_in_the_wiki()
+    {
+        var parts = VisibleLineStartingWith("Never store ").Split("Exception:");
+
+        Assert.Equal(2, parts.Length);
+        Assert.Contains("credentials", parts[0], StringComparison.Ordinal);
+        Assert.Contains("secrets", parts[0], StringComparison.Ordinal);
+        Assert.Contains("personal data of other people", parts[0], StringComparison.Ordinal);
+        Assert.Contains("in the wiki, only", parts[1], StringComparison.Ordinal);
+        Assert.Contains("name and context", parts[1], StringComparison.Ordinal);
+    }
+
+    // ADR-011, rule 9: the tags are in Portuguese and nothing validates them, so a typo here reaches the notes.
+    [Theory]
+    [InlineData("conceito")]
+    [InlineData("pessoa")]
+    [InlineData("empresa")]
+    [InlineData("ferramenta")]
+    [InlineData("processo")]
+    public async Task The_tool_gives_the_tags_of_a_wiki_page(string tag)
+    {
+        Assert.Matches($@"\b{tag}\b", await DescriptionAsync());
+    }
+
+    // ADR-011, rules 9, 10 and 12.
+    [Fact]
+    public async Task The_tool_explains_the_tag_the_title_and_the_people_of_a_wiki_page()
+    {
+        var description = await DescriptionAsync();
+
+        Assert.Contains("exactly one of these tags", description, StringComparison.Ordinal);
+        Assert.Contains("a title different from the title of its overview", description, StringComparison.Ordinal);
+        Assert.Contains("only the name and the context of that person", description, StringComparison.Ordinal);
+        Assert.Contains("never contact details, documents or sensitive matters", description, StringComparison.Ordinal);
+    }
+
+    // ADR-011, rule 14.
+    [Fact]
+    public async Task The_description_of_the_tool_stays_under_2000_characters()
+    {
+        Assert.InRange((await DescriptionAsync()).Length, 1, 1999);
+    }
+
     [Fact]
     public async Task Saves_a_plan_and_its_specs()
     {
@@ -192,12 +277,56 @@ public sealed class SaveNoteToolTests : IAsyncLifetime
         Assert.Equal(ToolResults.InternalErrorMessage, Text(result));
     }
 
+    [Fact]
+    public async Task The_group_parameter_is_optional_and_explains_what_a_group_is()
+    {
+        var tools = await _client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var schema = Assert.Single(tools, tool => tool.Name == "save_note").JsonSchema;
+
+        var description = schema.GetProperty("properties").GetProperty("group").GetProperty("description").GetString();
+
+        Assert.Contains("Only for type project", description, StringComparison.Ordinal);
+        Assert.Contains("a folder that keeps related projects together", description, StringComparison.Ordinal);
+        Assert.DoesNotContain(schema.GetProperty("required").EnumerateArray(), name => name.GetString() == "group");
+    }
+
+    // ADR-012, rule 14.
+    [Fact]
+    public async Task Saving_the_first_project_of_a_group_says_that_the_group_is_new()
+    {
+        var first = Text(await SaveAsync(new() { ["title"] = "Billing", ["type"] = "project", ["body"] = "x", ["group"] = "acme" }));
+        var sameGroup = Text(await SaveAsync(new() { ["title"] = "Payroll", ["type"] = "project", ["body"] = "x", ["group"] = "acme" }));
+        var typo = Text(await SaveAsync(new() { ["title"] = "Website", ["type"] = "project", ["body"] = "x", ["group"] = "acmee" }));
+
+        Assert.True(File.Exists(Path.Combine(_factory.NotesPath, "projects/acme/billing/overview.md")));
+        Assert.Contains("The group `acme` is new", first, StringComparison.Ordinal);
+        Assert.Contains("There were no groups before it.", first, StringComparison.Ordinal);
+        Assert.Contains("`projects/acme/payroll/overview.md`", sameGroup, StringComparison.Ordinal);
+        Assert.DoesNotContain("is new", sameGroup, StringComparison.Ordinal);
+        Assert.Contains("The group `acmee` is new", typo, StringComparison.Ordinal);
+        Assert.Contains("already existed are: `acme`.", typo, StringComparison.Ordinal);
+    }
+
     private Task<CallToolResult> SaveAsync(Dictionary<string, object?> arguments) =>
         _client.CallToolAsync("save_note", arguments, cancellationToken: TestContext.Current.CancellationToken).AsTask();
 
     // The line of a type in the server instructions, which must have exactly one.
     private string LineOf(string type) =>
         Assert.Single(_client.ServerInstructions!.Split('\n'), line => line.StartsWith($"- {type}: ", StringComparison.Ordinal));
+
+    private string VisibleLineStartingWith(string start)
+    {
+        var instructions = _client.ServerInstructions!;
+        var visible = instructions[..Math.Min(instructions.Length, VisibleInstructionsLength)];
+        return Assert.Single(visible.Split('\n'), line => line.StartsWith($"- {start}", StringComparison.Ordinal));
+    }
+
+    // In one line, because the source wraps the text and its line endings depend on the checkout.
+    private async Task<string> DescriptionAsync()
+    {
+        var tools = await _client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        return Assert.Single(tools, tool => tool.Name == "save_note").Description.ReplaceLineEndings(" ");
+    }
 
     private static string Text(CallToolResult result) => Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;
 

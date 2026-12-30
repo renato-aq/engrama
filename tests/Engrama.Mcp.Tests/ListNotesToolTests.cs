@@ -69,7 +69,7 @@ public sealed class ListNotesToolTests : IAsyncLifetime
 
         Assert.Contains("\"plan\"", schema, StringComparison.Ordinal);
         Assert.Contains("Only the plan with this folder name and its specs", schema, StringComparison.Ordinal);
-        Assert.Contains("study, reference, note, project, plan or spec", schema, StringComparison.Ordinal);
+        Assert.Contains("study, reference, note, wiki, project, plan or spec", schema, StringComparison.Ordinal);
     }
 
     // ADR-010, rule 12.
@@ -97,6 +97,18 @@ public sealed class ListNotesToolTests : IAsyncLifetime
     public async Task Says_when_nothing_matches()
     {
         Assert.Equal("No notes match.", Text(await CallAsync("list_notes", [])));
+    }
+
+    // ADR-012, rule 18: there is no group filter, so the folder filter has to say it.
+    [Fact]
+    public async Task The_folder_filter_says_how_to_list_a_group()
+    {
+        var tools = await _client.ListToolsAsync(cancellationToken: TestContext.Current.CancellationToken);
+        var schema = Assert.Single(tools, tool => tool.Name == "list_notes").JsonSchema;
+
+        var description = schema.GetProperty("properties").GetProperty("folder").GetProperty("description").GetString();
+
+        Assert.Contains("projects/<group> lists the notes of all its projects", description, StringComparison.Ordinal);
     }
 
     private Task<CallToolResult> CallAsync(string tool, Dictionary<string, object?> arguments) =>

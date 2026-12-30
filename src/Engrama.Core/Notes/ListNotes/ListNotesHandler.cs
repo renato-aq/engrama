@@ -65,7 +65,9 @@ public sealed class ListNotesHandler(INoteRepository notes)
         }
 
         var scanned = await NoteScanner.ScanAsync(notes, cancellationToken);
-        var projectKinds = kind is null ? null : KindsOfProjects(scanned);
+        // From all the notes: with only the matches, a group could look like a project.
+        var folders = ProjectFolders.From(scanned.Select(note => note.Path));
+        var projectKinds = kind is null ? null : KindsOfProjects(scanned, folders);
 
         var matches = scanned
             .Where(note => string.IsNullOrEmpty(folder) || note.Path.Value.StartsWith(folder + "/", StringComparison.Ordinal))
@@ -74,43 +76,50 @@ public sealed class ListNotesHandler(INoteRepository notes)
             .Where(note => project is null || note.Note?.Metadata.Project == project)
             .Where(note => plan is null || (note.Note is { } parsed && NoteLayout.PlanOf(note.Path, parsed.Metadata) == plan))
             .Where(note => projectKinds is null
-                || (ProjectOf(note) is { } noteProject && projectKinds.TryGetValue(noteProject, out var projectKind) && projectKind == kind))
+                || (ProjectOf(note, folders) is { } noteProject && projectKinds.TryGetValue(noteProject, out var projectKind) && projectKind == kind))
             .ToList();
 
         return new NoteList([.. matches.Take(limit)], matches.Count);
     }
 
     // The kind of each project, from its overview: a valid note of type project that belongs to it (ADR-010,
-    // rule 12). An overview without the field is a software project. When a project has several overviews,
-    // `projects/<project>/overview.md` counts, the one Engrama writes; without it, the first in path order.
-    private static Dictionary<string, ProjectKind> KindsOfProjects(IReadOnlyList<ScannedNote> scanned)
+    // rule 12). An overview without the field is a software project. When a project has several overviews, the
+    // first in path order counts, and those at `overview.md` in a folder of the project, inside a group or not,
+    // come before the others (ADR-012, rule 17).
+    private static Dictionary<string, ProjectKind> KindsOfProjects(IReadOnlyList<ScannedNote> scanned, ProjectFolders folders)
     {
         var kinds = new Dictionary<string, ProjectKind>(StringComparer.Ordinal);
+        var others = new List<(string Project, ProjectKind Kind)>();
         foreach (var note in scanned)
         {
-            if (note.Note?.Metadata is { Type: NoteType.Project } metadata && ProjectOf(note) is { } project)
+            if (note.Note?.Metadata is { Type: NoteType.Project } metadata && ProjectOf(note, folders) is { } project)
             {
-                if (note.Path.Value == $"{NoteLayout.ProjectsFolder}/{project}/{NoteLayout.OverviewFile}")
-                {
-                    kinds[project] = metadata.ProjectKind;
-                }
-                else
+                if (folders.FoldersOf(project).Any(folder => note.Path.Value == $"{folder.Path}/{NoteLayout.OverviewFile}"))
                 {
                     kinds.TryAdd(project, metadata.ProjectKind);
                 }
+                else
+                {
+                    others.Add((project, metadata.ProjectKind));
+                }
             }
+        }
+
+        foreach (var (project, projectKind) in others)
+        {
+            kinds.TryAdd(project, projectKind);
         }
 
         return kinds;
     }
 
     // The project of a note, by its `project` field. An overview written by hand without the field belongs to the
-    // project whose folder holds it; any other note without the field belongs to no project.
-    private static string? ProjectOf(ScannedNote note) =>
+    // project whose folder holds it, never to the group; any other note without the field belongs to no project.
+    private static string? ProjectOf(ScannedNote note, ProjectFolders folders) =>
         note.Note?.Metadata switch
         {
             { Project: { } project } => project,
-            { Type: NoteType.Project } => NoteLayout.ProjectOf(note.Path),
+            { Type: NoteType.Project } => folders.ProjectOf(note.Path)?.Name,
             _ => null,
         };
 }

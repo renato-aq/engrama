@@ -19,19 +19,27 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
     [Description(
         """
         Creates a note in the user's knowledge base and commits it to Git. The note goes to the folder of its
-        type, inside the folder of its project when it has one. Fails without saving when a note with the same
-        title already exists: then read it, merge, and call update_note.
+        type, inside the folder of its project when it has one. The exception is a note of type wiki: with
+        project, it is the only wiki page of that project, at wiki/projects/<project>.md whatever its title;
+        without project, it goes to the wiki folder. Fails without saving when a note with the same title, or
+        the wiki page of the project, already exists: then read it, merge, and call update_note.
         The result also suggests related notes that may be worth linking.
         For a plan of work made of several specs, save the plan first as a note of type plan, then each spec
         as its own note of type spec, with plan set to the folder name of the plan and the same project. Start
         the title of each spec with a number, such as "001 Create the DbContext", so that the specs sort in
         order. Never put several specs in one note.
+        A wiki page about a general subject has exactly one of these tags, written exactly like this whatever
+        the language of the note: conceito (technical concepts), pessoa (people), empresa (companies),
+        ferramenta (tools) or processo (processes). Give the wiki page of a project a title different from the
+        title of its overview, such as "Payments Gateway wiki", so that a link by title is not ambiguous.
+        About a person, a wiki page holds only the name and the context of that person in the user's life,
+        such as "intern on the payments team": never contact details, documents or sensitive matters.
         """)]
     public Task<CallToolResult> SaveNoteAsync(
         SaveNoteHandler handler,
         [Description("A short, specific title. It names the file, so recurring notes need the date in it.")]
         string title,
-        [Description("One of: adr, runbook, incident, snippet, meeting, study, reference, note, project, plan, spec. Choose it with the server instructions, which say when to use each type; note is the last resort, only when no other type fits. A project note creates a project named after its title, of the kind given by kind. A plan note creates a plan named after its title, and a spec note belongs to a plan.")]
+        [Description("One of: adr, runbook, incident, snippet, meeting, study, reference, note, wiki, project, plan, spec. Choose it with the server instructions, which say when to use each type; note is the last resort, only when no other type fits. A project note creates a project named after its title, of the kind given by kind. A plan note creates a plan named after its title, and a spec note belongs to a plan.")]
         string type,
         [Description("The content in Markdown, without front matter or a top-level title. Follow the suggested sections of the type. Link the notes it mentions with [[Note title]]: Engrama stores each link by path, as [[path|Note title]].")]
         string body,
@@ -43,11 +51,13 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         string? plan = null,
         [Description("Only for type project: software, or goal for a project that is not software, such as a personal goal. Without it, the default of the knowledge base.")]
         string? kind = null,
+        [Description("Only for type project, to create it inside a group: a folder that keeps related projects together, such as the systems of one company. Lowercase letters, digits and hyphens, such as acme for projects/acme/billing. A group that does not exist is created. Omit it for a project without a group. Other notes only name their project, never the group.")]
+        string? group = null,
         CancellationToken cancellationToken = default)
     {
         return results.RunAsync(
             "save_note",
-            () => handler.HandleAsync(new SaveNoteCommand(title, type, body, tags, project, plan, kind), cancellationToken),
+            () => handler.HandleAsync(new SaveNoteCommand(title, type, body, tags, project, plan, kind, group), cancellationToken),
             saved => Describe($"Saved the note at `{saved.Path}`. Revision: `{saved.Revision}`.", Logged(saved)));
     }
 
@@ -102,9 +112,9 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         """)]
     public Task<CallToolResult> ListNotesAsync(
         ListNotesHandler handler,
-        [Description("Only notes inside this folder, such as runbooks or projects/payments-gateway.")]
+        [Description("Only notes inside this folder, such as runbooks or projects/payments-gateway. For a group of projects, projects/<group> lists the notes of all its projects.")]
         string? folder = null,
-        [Description("Only notes of this type: adr, runbook, incident, snippet, meeting, study, reference, note, project, plan or spec.")]
+        [Description("Only notes of this type: adr, runbook, incident, snippet, meeting, study, reference, note, wiki, project, plan or spec.")]
         string? type = null,
         [Description("Only notes with this tag.")]
         string? tag = null,
@@ -135,7 +145,7 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
         SearchNotesHandler handler,
         [Description("Words to look for, such as \"certificate rotation kubernetes\".")]
         string query,
-        [Description("Only notes of this type: adr, runbook, incident, snippet, meeting, study, reference, note, project, plan or spec.")]
+        [Description("Only notes of this type: adr, runbook, incident, snippet, meeting, study, reference, note, wiki, project, plan or spec.")]
         string? type = null,
         [Description("Only notes with this tag.")]
         string? tag = null,
@@ -224,6 +234,17 @@ internal sealed partial class NoteTools(ToolResults results, ILogger<NoteTools> 
     {
         var text = new StringBuilder(summary);
         var links = saved.Links;
+
+        // First, because a typo in the group is easier to undo before more notes are saved (ADR-012, rule 14).
+        if (saved.NewGroup is { } group)
+        {
+            var existing = group.Existing.Count == 0
+                ? "There were no groups before it."
+                : $"The groups that already existed are: {string.Join(", ", group.Existing.Select(name => $"`{name}`"))}.";
+            text.Append(
+                CultureInfo.InvariantCulture,
+                $"\n\nThe group `{group.Name}` is new, created with this project. {existing} Tell the user, so that a typo is noticed: Engrama cannot move a project to another group, so the user would have to move its folder by hand.");
+        }
 
         if (links.Rewritten.Count > 0)
         {

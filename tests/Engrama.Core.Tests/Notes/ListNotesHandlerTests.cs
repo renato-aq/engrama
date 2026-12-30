@@ -39,6 +39,38 @@ public class ListNotesHandlerTests
         Assert.Equal(2, specs.Total);
     }
 
+    // ADR-012, rule 16.
+    [Fact]
+    public async Task The_plan_filter_returns_the_plan_and_its_specs_of_a_project_in_a_group()
+    {
+        _notes.Add("projects/acme/billing/overview.md", Note("Billing", "project", "[]", "billing"));
+        _notes.Add("projects/acme/billing/plans/migrate/plan.md", Note("Migrate", "plan", "[]", "billing"));
+        _notes.Add("projects/acme/billing/plans/migrate/specs/001-a.md", Spec("001 A", "billing", "migrate"));
+        _notes.Add("projects/acme/billing/plans/other/plan.md", Note("Other", "plan", "[]", "billing"));
+
+        var list = ResultAssert.Success(await ListAsync(new(null, null, null, null, null, "migrate")));
+
+        Assert.Equal(
+            ["projects/acme/billing/plans/migrate/plan.md", "projects/acme/billing/plans/migrate/specs/001-a.md"],
+            list.Notes.Select(note => note.Path.Value));
+    }
+
+    // ADR-012, rule 18.
+    [Fact]
+    public async Task The_folder_of_a_group_returns_the_notes_of_all_its_projects()
+    {
+        _notes.Add("projects/acme/billing/overview.md", Note("Billing", "project", "[]", "billing"));
+        _notes.Add("projects/acme/billing/runbooks/close-month.md", Note("Close the month", "runbook", "[]", "billing"));
+        _notes.Add("projects/acme/website/overview.md", Note("Website", "project", "[]", "website"));
+        _notes.Add("projects/acme-tools/overview.md", Note("Acme tools", "project", "[]", "acme-tools"));
+
+        var list = ResultAssert.Success(await ListAsync(new("projects/acme", null, null, null, null)));
+
+        Assert.Equal(
+            ["projects/acme/billing/overview.md", "projects/acme/billing/runbooks/close-month.md", "projects/acme/website/overview.md"],
+            list.Notes.Select(note => note.Path.Value));
+    }
+
     [Fact]
     public async Task Lists_every_note_in_path_order()
     {
@@ -78,6 +110,22 @@ public class ListNotesHandlerTests
         var list = ResultAssert.Success(await ListAsync(new(null, "reference", null, project, null)));
 
         Assert.Equal(expected, list.Notes.Select(note => note.Path.Value));
+    }
+
+    // ADR-011: the wiki page of a project is outside its folder, so only this filter lists it with the project.
+    [Fact]
+    public async Task The_project_filter_returns_the_wiki_page_of_the_project()
+    {
+        _notes.Add("projects/acme/billing/overview.md", Note("Billing", "project", "[]", "billing"));
+        _notes.Add("wiki/projects/billing.md", Note("Billing wiki", "wiki", "[]", "billing"));
+        _notes.Add("wiki/projects/payments.md", Note("Payments wiki", "wiki", "[]", "payments"));
+        _notes.Add("wiki/jwt.md", Note("JWT", "wiki", "[]", null));
+
+        var list = ResultAssert.Success(await ListAsync(new(null, null, null, "billing", null)));
+
+        Assert.Equal(
+            ["projects/acme/billing/overview.md", "wiki/projects/billing.md"],
+            list.Notes.Select(note => note.Path.Value));
     }
 
     [Fact]

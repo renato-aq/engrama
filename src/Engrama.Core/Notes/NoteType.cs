@@ -12,6 +12,7 @@ public enum NoteType
     Study,
     Reference,
     Note,
+    Wiki,
     Project,
     Plan,
     Spec,
@@ -45,6 +46,7 @@ public static class NoteTypes
         NoteType.Study => "study",
         NoteType.Reference => "reference",
         NoteType.Note => "note",
+        NoteType.Wiki => "wiki",
         NoteType.Project => "project",
         NoteType.Plan => "plan",
         NoteType.Spec => "spec",
@@ -82,6 +84,9 @@ public static class NoteTypes
         NoteType.Note => new(
             "The last resort, only when no other type fits, such as a loose idea or a list.",
             "Ideas for the team offsite"),
+        NoteType.Wiki => new(
+            "A summary of what is known about a subject, such as a technology, a company or a project, with links to the notes that hold the detail. How something works, in detail, is a reference; what the user learned from a source is a study; the project overview is a project.",
+            "mTLS"),
         NoteType.Project => new(
             "The overview of a project, one per project: what it is and where it stands. Saving it creates the project. Detail about one part of it goes in a reference.",
             "Payments Gateway"),

@@ -106,6 +106,21 @@ public class SearchNotesHandlerTests
         Assert.Equal(["plans/rotation/plan.md", "plans/rotation/specs/001-install.md"], results.Hits.Select(hit => hit.Note.Path.Value).Order(StringComparer.Ordinal));
     }
 
+    // ADR-012, rule 16.
+    [Fact]
+    public async Task The_plan_filter_returns_the_plan_and_its_specs_of_a_project_in_a_group()
+    {
+        _notes.Add("projects/acme/billing/plans/rotation/plan.md", Note("Automate certificate rotation", "plan", "[]", "Certificates rotate by hand today."));
+        _notes.Add("projects/acme/billing/plans/rotation/specs/001-install.md", "---\ntitle: 001 Install cert-manager\ntype: spec\nproject: billing\nplan: rotation\ncreated: 2026-12-08\n---\n\nInstall it for certificate renewal.\n");
+        _notes.Add("projects/acme/billing/plans/other/plan.md", Note("Other certificate plan", "plan", "[]", "Certificate."));
+
+        var results = ResultAssert.Success(await SearchAsync(new("certificate", null, null, null, null, "rotation")));
+
+        Assert.Equal(
+            ["projects/acme/billing/plans/rotation/plan.md", "projects/acme/billing/plans/rotation/specs/001-install.md"],
+            results.Hits.Select(hit => hit.Note.Path.Value).Order(StringComparer.Ordinal));
+    }
+
     [Fact]
     public async Task Limits_the_hits_but_counts_them_all()
     {

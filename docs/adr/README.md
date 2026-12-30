@@ -24,3 +24,5 @@ Each ADR is a short Markdown file named `NNN-short-title.md`, with these section
 | [008](008-links-between-notes.md) | Links between notes | Accepted |
 | [009](009-separate-knowledge-bases.md) | Separate knowledge bases | Accepted |
 | [010](010-project-kinds.md) | Project kinds | Accepted |
+| [011](011-global-wiki.md) | Global wiki | Accepted |
+| [012](012-project-groups.md) | Project groups | Accepted |

@@ -4,21 +4,37 @@ using Engrama.Core.Notes.Related;
 namespace Engrama.Core.Notes.SaveNote;
 
 /// <param name="Kind">Only for a project: its kind. Without it, the default of the base (ADR-010).</param>
+/// <param name="Group">Only to create a project: the group whose folder holds it (ADR-012, rule 11).</param>
 public sealed record SaveNoteCommand(
-    string? Title, string? Type, string? Body, IReadOnlyList<string>? Tags, string? Project, string? Plan = null, string? Kind = null);
+    string? Title,
+    string? Type,
+    string? Body,
+    IReadOnlyList<string>? Tags,
+    string? Project,
+    string? Plan = null,
+    string? Kind = null,
+    string? Group = null);
+
+/// <summary>
+/// A group that was created by its first project.
+/// </summary>
+/// <param name="Existing">The groups that already existed, in alphabetical order, so that the user notices a typo.</param>
+public sealed record NewGroup(string Name, IReadOnlyList<string> Existing);
 
 /// <param name="Revision">The revision of the stored content, links rewritten.</param>
 /// <param name="Links">What happened to the links of the note (ADR-008, rule 14).</param>
 /// <param name="Waiting">Other notes with links that writing them again would point to this note (rule 15).</param>
 /// <param name="Related">Existing notes most like this one, that it does not link to yet (ADR-008).</param>
 /// <param name="RelatedFailure">Why the related notes could not be found, for the log. The write succeeded.</param>
+/// <param name="NewGroup">The group that the note created, or null (ADR-012, rule 14).</param>
 public sealed record SavedNote(
     NotePath Path,
     string Revision,
     LinkReport Links,
     IReadOnlyList<NotePath> Waiting,
     IReadOnlyList<RelatedNote> Related,
-    Exception? RelatedFailure = null)
+    Exception? RelatedFailure = null,
+    NewGroup? NewGroup = null)
 {
     /// <summary>
     /// The notes, other than <paramref name="self"/>, with a link that now resolves to it, each with its own
@@ -35,8 +51,10 @@ public sealed record SavedNote(
 }
 
 /// <summary>
-/// Creates a note in the folder of its type and project, and commits it (ADR-005). A spec goes inside the
-/// folder of its plan (ADR-007). Links are stored by path (ADR-008). The repository is read once.
+/// Creates a note in the folder of its type and project, and commits it (ADR-005). The project may be inside a
+/// group, which the note does not name (ADR-012). A spec goes inside the folder of its plan (ADR-007), and
+/// a wiki page goes to the wiki, one per project (ADR-011). Links are stored by path (ADR-008). The repository is
+/// read once.
 /// </summary>
 /// <param name="defaults">What the base gives a new project without a kind; the standard defaults when absent.</param>
 public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IRelatedNotes related, NoteDefaults? defaults = null)
@@ -54,26 +72,53 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
         var scanned = await NoteScanner.ScanAsync(notes, cancellationToken);
         var paths = scanned.Select(scannedNote => scannedNote.Path).ToList();
 
-        if (metadata.Type != NoteType.Project && metadata.Project is not null)
+        ProjectFolder? project = null;
+        NewGroup? newGroup = null;
+        if (metadata.Project is { } name)
         {
-            var projects = paths.Select(NoteLayout.ProjectOf).OfType<string>().ToHashSet(StringComparer.Ordinal);
-            if (!projects.Contains(metadata.Project!))
+            var projects = ProjectFolders.From(paths);
+            var folders = projects.FoldersOf(name);
+            if (folders.Count > 1)
             {
-                return ProjectNotFound(metadata.Project!, projects);
+                return ProjectInSeveralFolders(name, folders);
+            }
+
+            // Validated before, and only a note of type project has one.
+            var group = GroupIn(command);
+            project = folders.Count == 1 ? folders[0] : null;
+            if (project is null)
+            {
+                if (metadata.Type != NoteType.Project)
+                {
+                    return ProjectNotFound(name, projects);
+                }
+
+                project = new ProjectFolder(name, group);
+                if (ProblemsOfNew(project, projects) is { Count: > 0 } problems)
+                {
+                    return Failure.Invalid(problems);
+                }
+
+                newGroup = group is null || projects.Groups.Contains(group) ? null : new NewGroup(group, projects.Groups);
+            }
+            else if (group is not null && !paths.Any(path => path.Value == $"{project.Path}/{NoteLayout.OverviewFile}"))
+            {
+                return GroupForExistingProject(project);
             }
         }
 
         if (metadata.Type == NoteType.Spec)
         {
-            var plans = NoteLayout.PlansIn(paths, metadata.Project).ToHashSet(StringComparer.Ordinal);
+            var plans = NoteLayout.PlansIn(paths, project).ToHashSet(StringComparer.Ordinal);
             if (!plans.Contains(metadata.Plan!))
             {
-                return PlanNotFound(metadata.Plan!, metadata.Project, plans);
+                return PlanNotFound(metadata.Plan!, project, plans);
             }
         }
 
-        // The new note is a candidate too, so that it can link to itself.
-        var path = NoteLayout.PathFor(metadata);
+        // A project that already has an overview gets its path here, so creating the note reports the conflict
+        // (ADR-012, rule 12). The new note is a link candidate too, so that it can link to itself.
+        var path = NoteLayout.PathFor(metadata, project);
         var self = new LinkCandidate(path, metadata.Title, metadata.Project);
         var catalog = new LinkCatalog([.. scanned.Select(LinkCandidate.Of), self]);
         var body = LinkRewriter.Rewrite(note.Body, metadata.Project, catalog);
@@ -89,13 +134,18 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
 
         if (!created.TryGetValue(out var stored, out var failure))
         {
-            return failure.Kind == FailureKind.Conflict ? TitleTaken(path) : failure;
+            if (failure.Kind != FailureKind.Conflict)
+            {
+                return failure;
+            }
+
+            return metadata is { Type: NoteType.Wiki, Project: { } owner } ? WikiPageTaken(owner, path) : TitleTaken(path);
         }
 
         var relatedNotes = await RelatedNotesFinder.FindAsync(related, stored.Path, metadata, body.Body, scanned, cancellationToken);
 
         return new SavedNote(
-            stored.Path, stored.Revision, body.Links, SavedNote.WaitingFor(path, scanned, catalog), relatedNotes.Notes, relatedNotes.Failure);
+            stored.Path, stored.Revision, body.Links, SavedNote.WaitingFor(path, scanned, catalog), relatedNotes.Notes, relatedNotes.Failure, newGroup);
     }
 
     /// <summary>
@@ -123,6 +173,22 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
             problems.Add("`title` must contain Latin letters or digits, which name the file of the note.");
         }
 
+        var group = GroupIn(command);
+        // As for the kind, only the value is checked when the type is not valid.
+        if (group is not null && NoteTypes.TryParse(command.Type?.Trim() ?? "", out var type) && type != NoteType.Project)
+        {
+            problems.Add(
+                "`group` is only for notes of type `project`, where it says which group the new project is created in. "
+                + "Omit `group`: any other note names at most its `project`, never the group.");
+        }
+        else if (group is not null && !Slug.IsValid(group))
+        {
+            var suggestion = Slug.From(group);
+            problems.Add(
+                "`group` must be the folder name of the group: lowercase letters, digits and hyphens"
+                + (suggestion.Length > 0 ? $", such as `{suggestion}`." : "."));
+        }
+
         // A note of type project creates the project, named after its title.
         if (command.Type?.Trim() == NoteTypes.NameOf(NoteType.Project))
         {
@@ -133,6 +199,13 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
             }
 
             project = slug.Length > 0 ? slug : null;
+
+            if (group is not null && group == project)
+            {
+                problems.Add(
+                    $"`group` has the name of the project being created, `{slug}`, and a name is never both a group and a "
+                    + "project. Use another `group`, or omit it to create the project without a group.");
+            }
         }
 
         if (string.IsNullOrWhiteSpace(command.Body))
@@ -159,11 +232,64 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
         return problems.Count > 0 ? Failure.Invalid(problems) : new Note(value!, command.Body!);
     }
 
-    private static Failure ProjectNotFound(string project, HashSet<string> projects)
+    private static string? GroupIn(SaveNoteCommand command) =>
+        string.IsNullOrWhiteSpace(command.Group) ? null : command.Group.Trim();
+
+    // The names refused because of what the base holds (ADR-012, rules 6, 7 and 12). An existing group may have a
+    // reserved name, given by hand, and still receive projects.
+    private static List<string> ProblemsOfNew(ProjectFolder project, ProjectFolders projects)
     {
-        var existing = projects.Count == 0
+        var problems = new List<string>();
+
+        if (ProjectFolders.IsReserved(project.Name))
+        {
+            problems.Add(
+                $"The title creates the project `{project.Name}`, a name reserved for a folder of Engrama. "
+                + "Use a more specific title.");
+        }
+        else if (projects.Groups.Contains(project.Name))
+        {
+            problems.Add(
+                $"The title creates the project `{project.Name}`, but `{project.Name}` is an existing group, and a name is "
+                + "never both a group and a project. Use another title. To create a project inside that group, use the "
+                + $"title of the project and set `group` to `{project.Name}`.");
+        }
+
+        if (project.Group is not { } group)
+        {
+            return problems;
+        }
+
+        if (projects.FoldersOf(group) is [var existing, ..])
+        {
+            problems.Add(
+                $"`group` is `{group}`, but `{group}` is an existing project, in `{existing.Path}`, and a name is never both a "
+                + "group and a project. Use another `group`, or omit it to create the project without a group.");
+        }
+        else if (ProjectFolders.IsReserved(group) && !projects.Groups.Contains(group))
+        {
+            problems.Add(
+                $"`group` is `{group}`, a name reserved for a folder of Engrama. Use another `group`, or omit it to create "
+                + "the project without a group.");
+        }
+
+        return problems;
+    }
+
+    // Its overview goes to the folder it already has (ADR-012, rule 13).
+    private static Failure GroupForExistingProject(ProjectFolder project) =>
+        Failure.Invalid(
+        [
+            $"The project `{project.Name}` already exists in `{project.Path}`, without an overview, and `group` is only for a "
+            + "new project. Omit `group` to save the overview in that folder.",
+        ]);
+
+    private static Failure ProjectNotFound(string project, ProjectFolders projects)
+    {
+        var names = projects.Projects.Select(folder => folder.Name).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+        var existing = projects.Projects.Count == 0
             ? "There are no projects yet."
-            : "The existing projects are: " + string.Join(", ", projects.Order(StringComparer.Ordinal).Select(name => $"`{name}`")) + ".";
+            : "The existing projects are: " + string.Join(", ", names.Select(name => $"`{name}`")) + ".";
 
         return new Failure(
             FailureKind.NotFound,
@@ -172,13 +298,22 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
             + "of the project.");
     }
 
-    private static Failure PlanNotFound(string plan, string? project, HashSet<string> plans)
+    // Only files moved or written by hand get here, so only the user can tell which folder is right.
+    private static Failure ProjectInSeveralFolders(string project, IReadOnlyList<ProjectFolder> folders) =>
+        new(
+            FailureKind.Conflict,
+            $"The project `{project}` is in more than one folder: "
+            + string.Join(", ", folders.Select(folder => $"`{folder.Path}`"))
+            + ". Nothing was saved, because a project has only one folder. Tell the user, who has to move the notes "
+            + "into one of these folders, or rename one of the projects, before you save again.");
+
+    private static Failure PlanNotFound(string plan, ProjectFolder? project, HashSet<string> plans)
     {
-        var scope = project is null ? "without a project" : $"of the project `{project}`";
-        var where = project is null ? "without a project" : $"in the project `{project}`";
+        var scope = project is null ? "without a project" : $"of the project `{project.Name}`";
+        var where = project is null ? "without a project" : $"in the project `{project.Name}`";
         var create = project is null
             ? "create the plan first by saving a note of type `plan` without `project`"
-            : $"create the plan first by saving a note of type `plan` with the project `{project}`";
+            : $"create the plan first by saving a note of type `plan` with the project `{project.Name}`";
         var next = plans.Count == 0
             ? $"There are no plans {scope} yet. To add specs, {create}."
             : $"The existing plans {scope} are: "
@@ -190,6 +325,14 @@ public sealed class SaveNoteHandler(INoteRepository notes, TimeProvider time, IR
             $"The plan `{plan}` does not exist {where}. {next} The folder name of a plan is in the path returned "
             + $"when it was saved, such as `{NoteLayout.PlanPathFor(project, "<plan>")}`.");
     }
+
+    // Another title would lead to the same path, so the message does not suggest one (ADR-011, rule 5).
+    private static Failure WikiPageTaken(string project, NotePath path) =>
+        new(
+            FailureKind.Conflict,
+            $"The project `{project}` already has a wiki page, at `{path}`. Nothing was saved, because a project has only "
+            + "one. Read it with `read_note`, merge the new content into it and save the complete text with "
+            + "`update_note` and the revision you read.");
 
     private static Failure TitleTaken(NotePath path) =>
         new(

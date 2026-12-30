@@ -19,11 +19,14 @@ public class NoteLayoutTests
     [InlineData("project", "the-title", "projects/the-title/overview.md")]
     [InlineData("plan", null, "plans/the-title/plan.md")]
     [InlineData("plan", "payments", "projects/payments/plans/the-title/plan.md")]
+    [InlineData("wiki", null, "wiki/the-title.md")]
+    [InlineData("wiki", "payments", "wiki/projects/payments.md")]
     public void Places_notes_by_type_and_project(string type, string? project, string expected)
     {
+        var folder = project is null ? null : new ProjectFolder(project, Group: null);
         var metadata = ResultAssert.Success(NoteMetadata.Create("The Title", type, null, project, null, new(2026, 12, 8)));
 
-        Assert.Equal(expected, NoteLayout.PathFor(metadata).Value);
+        Assert.Equal(expected, NoteLayout.PathFor(metadata, folder).Value);
     }
 
     [Theory]
@@ -31,9 +34,10 @@ public class NoteLayoutTests
     [InlineData("payments", "projects/payments/plans/migrate/specs/the-title.md")]
     public void Places_specs_in_the_folder_of_their_plan(string? project, string expected)
     {
+        var folder = project is null ? null : new ProjectFolder(project, Group: null);
         var metadata = ResultAssert.Success(NoteMetadata.Create("The Title", "spec", null, project, "migrate", new(2026, 12, 8)));
 
-        Assert.Equal(expected, NoteLayout.PathFor(metadata).Value);
+        Assert.Equal(expected, NoteLayout.PathFor(metadata, folder).Value);
     }
 
     [Fact]
@@ -52,8 +56,8 @@ public class NoteLayoutTests
         var notePaths = paths.Select(path => ResultAssert.Success(NotePath.Parse(path))).ToList();
 
         Assert.Equal(["learn-rag"], NoteLayout.PlansIn(notePaths, null).ToList());
-        Assert.Equal(["migrate"], NoteLayout.PlansIn(notePaths, "payments").ToList());
-        Assert.Empty(NoteLayout.PlansIn(notePaths, "engrama").ToList());
+        Assert.Equal(["migrate"], NoteLayout.PlansIn(notePaths, new ProjectFolder("payments", Group: null)).ToList());
+        Assert.Empty(NoteLayout.PlansIn(notePaths, new ProjectFolder("engrama", Group: null)).ToList());
     }
 
     [Theory]
@@ -65,6 +69,9 @@ public class NoteLayoutTests
     [InlineData("foo/bar/plans/migrate/plan.md", "plan", null, null)]
     [InlineData("projects/payments/plans/migrate/specs/plan.md", "plan", null, null)]
     [InlineData("projects/payments/plans/a/specs/plans/migrate/plan.md", "plan", null, null)]
+    [InlineData("projects/acme/billing/plans/migrate/plan.md", "plan", null, "migrate")]
+    [InlineData("projects/payments/notes/plans/migrate/plan.md", "plan", null, null)]
+    [InlineData("projects/acme/team/billing/plans/migrate/plan.md", "plan", null, null)]
     [InlineData("anywhere/001-a.md", "spec", "migrate", "migrate")]
     [InlineData("plans/migrate/notes.md", "note", null, null)]
     public void Finds_the_plan_of_a_note(string path, string type, string? plan, string? expected)
@@ -72,16 +79,5 @@ public class NoteLayoutTests
         var metadata = ResultAssert.Success(NoteMetadata.Create("Title", type, null, null, plan, new(2026, 12, 8)));
 
         Assert.Equal(expected, NoteLayout.PlanOf(ResultAssert.Success(NotePath.Parse(path)), metadata));
-    }
-
-    [Theory]
-    [InlineData("projects/payments/overview.md", "payments")]
-    [InlineData("projects/payments/runbooks/deploy.md", "payments")]
-    [InlineData("projects/payments/plans/migrate/specs/001-a.md", "payments")]
-    [InlineData("projects/readme.md", null)]
-    [InlineData("runbooks/deploy.md", null)]
-    public void Finds_the_project_of_a_path(string path, string? expected)
-    {
-        Assert.Equal(expected, NoteLayout.ProjectOf(ResultAssert.Success(NotePath.Parse(path))));
     }
 }
