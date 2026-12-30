@@ -28,6 +28,8 @@ The forces at play:
 
 Project groups, added later, change the paths of rules 2 and 3 and the filter of rule 7 for a project inside a group: see [ADR-012](012-project-groups.md).
 
+The overview in the diagram below is now `overview-<project>.md`. `plan.md` does not change: see [ADR-014](014-overview-file-names.md).
+
 ```text
 projects/
   dirf/

@@ -62,6 +62,7 @@ Plans and specs, added later, are folders inside `plans/`: see [ADR-007](007-pla
 `wiki`, added later, has its own folder at the root, even for a page with a `project`, which changes rule 4 below: see [ADR-011](011-global-wiki.md).
 The layout of the wiki changed later. The category tag of a wiki page defines its folder, and a new page has no `project`, so rule 4 below has no exception again: see [ADR-013](013-wiki-layout.md).
 A project may also be inside a group, at `projects/<group>/<project>/`, which changes rules 3, 4 and 5 below: see [ADR-012](012-project-groups.md).
+The overview of a project is now `overview-<project>.md`, which changes the diagram and the table above, rules 1 and 3 below and "Repeated titles": see [ADR-014](014-overview-file-names.md).
 
 1. **File names are slugs:** lowercase ASCII letters, digits and hyphens, without accents, up to 80 characters plus `.md`. "Restoring a PostgreSQL backup" becomes `runbooks/restoring-a-postgresql-backup.md`.
 2. **A repeated title improves the existing note.** See [Repeated titles](#repeated-titles).

@@ -24,6 +24,8 @@ The other forces at play:
 
 ## Decision
 
+A project overview is now `overview-<project>.md`, which changes the context, the example below, rule 5, "Obsidian" and the alternative about file names: see [ADR-014](014-overview-file-names.md).
+
 **The assistant writes links by title. Engrama resolves each one when the note is written and stores it by path, with the title as the shown text.** `[[Payments Gateway]]` is stored as `[[projects/payments-gateway/overview|Payments Gateway]]`.
 
 ### What the assistant writes
